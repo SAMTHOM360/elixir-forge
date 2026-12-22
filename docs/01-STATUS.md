@@ -1,11 +1,11 @@
 # ElixirForge — Live Status Dashboard
 
-- **Project Stage:** Phase 1 — Core IDE & Safety Foundation
+- **Project Stage:** Phase 2 — Web-Tab Bridge & Multi-Account AI Tabs
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Phase 1 complete (Chunks 1.1, 1.2, 1.3a, 1.3b built & tested; `typecheck`, `npm test` 10/10, `build` passed). Monaco DiffEditor lazy-loaded offline with `elixir-dark` theme.
-- **Active Task:** Visually verify Monaco `<DiffEditor />` (side-by-side + inline toggle) in `npm run dev`, then commit Chunk 1.3b and start Phase 2!
-- **Next Immediate Step:** Phase 2, Chunk 2.1 (`04-web-tab-bridge`: adapter schema loader + structured `read`/`search`/`edit` block parser + unit tests).
+- **Last Working State:** Chunk 2.1 (`04-web-tab-bridge` pure core: `adapter-loader.ts`, `block-parser.ts`, `web-tab-core.test.ts`) verified (`typecheck`, `npm test` 17/17, `build` all exited 0). Ready to commit.
+- **Active Task:** Commit Chunk 2.1, then build Chunk 2.2 (real `WebContentsView` multi-account tabs + hibernation + safe overlay hiding).
+- **Next Immediate Step:** Chunk 2.2 — `src/main/tabs/tab-manager.ts`, `tabs:*` IPC, isolated `persist:<accountId>` partitions, and live embedded tabs in the center pane.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -14,8 +14,8 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 |---|---|---|---|---|---|---|
 | 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
 | 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
-| 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[~]` | P1 | Tests+Build OK | - | Gemini |
-| 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[ ]` | P2 | - | - | - |
+| 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
+| 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[~]` | P2 | Tests+Build OK | - | Gemini |
 | 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[ ]` | P3 | - | - | - |
 | 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[ ]` | P4 | - | - | - |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[ ]` | P1/P4 | - | - | - |

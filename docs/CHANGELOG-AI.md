@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): 04 (Chunk 2.1 Adapter Loader & Block Parser)
+- **Files:** `src/core/adapter-loader.ts`, `src/core/block-parser.ts`, `tests/web-tab-core.test.ts`, `docs/*`
+- **Summary:**
+  - Implemented `adapter-loader.ts` (strict schema validation, http/https check, multi-dir override loading, `_template` skip, custom adapter saving, case-insensitive `detectRateLimitSignal`).
+  - Implemented `block-parser.ts` supporting `elixir-read`, `elixir-search`, `elixir-write` (create/modify/delete), and `elixir-patch` (multi-hunk `SEARCH/REPLACE` with whole-line boundary exact matching + trimmed-EOL fallback), nested backtick fences, and compact prompt instructions.
+  - Added 7 new unit tests in `tests/web-tab-core.test.ts` validating all repo `adapters/*.json` files and parser edge cases.
+- **Cross-Deps Impacted:** `04-web-tab-bridge` contracts finalized for Chunk 2.2 (`tab-manager`) and `03-staging-diff` integration.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 17/17 in 88ms, `build` passed) | Win 11 [ ] | GUI [N/A — core chunk]
+- **Next Step:** Commit Chunk 2.1, then build Chunk 2.2 (real `WebContentsView` multi-account browser tabs in the center pane).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): 01, 03 (Chunk 1.3b Lazy Monaco DiffEditor)
 - **Files:** `package.json`, `package-lock.json`, `src/renderer/index.html`, `src/renderer/src/vite-env.d.ts`, `src/renderer/src/components/monaco-setup.ts`, `src/renderer/src/components/MonacoDiffPane.tsx`, `src/renderer/src/App.tsx`, `docs/*`
 - **Summary:**
