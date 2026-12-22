@@ -3,9 +3,9 @@
 - **Project Stage:** Phase 0 — Foundation & AI-Sync Docs
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Complete repo foundation, AI-sync docs, ADRs, 8 section specs, and starter site adapters initialized. No npm packages installed or app source written yet.
-- **Active Task:** Confirm license choice (`MIT` vs `AGPL-3.0`/`GPL-3.0`) and scaffold Phase 1 (`package.json`, Electron + React + Vite + TS).
-- **Next Immediate Step:** Generate Phase 1 starter code for Sections `01-shell-ui`, `02-workspace-jail`, and `03-staging-diff`.
+- **Last Working State:** Phase 0 foundation committed on `main`. MIT `LICENSE` added.
+- **Active Task:** Ready to start Chunk 1.1 (minimal runnable Electron + React + Vite + TypeScript + Tailwind shell).
+- **Next Immediate Step:** Scaffold Chunk 1.1 configs and empty dark-mode shell (`package.json`, `tsconfig`, Vite/Electron configs, `src/main`, `src/preload`, `src/renderer`).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -31,6 +31,5 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 - None.
 
 ## Backlog / Known Issues
-- License file (`LICENSE`) awaiting user choice (`MIT`, `GPL-3.0`, or `AGPL-3.0`).
 - Plan Chrome CDP attach mode in Section 04 to handle Google sign-in restrictions in embedded Chromium.
 - Verify Electron sandbox / Wayland vs X11 behavior on Ubuntu 22.04 during Phase 1 first launch.

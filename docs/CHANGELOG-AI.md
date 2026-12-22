@@ -12,6 +12,13 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): Phase 0 (License)
+- **Files:** `LICENSE`, `README.md`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
+- **Summary:** Selected **MIT** license (`Copyright (c) 2026 SAMTHOM360`) for simplicity, broad contributor trust, and developer-tool ecosystem parity. Cleared license item from status backlog.
+- **Cross-Deps Impacted:** None.
+- **Verified:** Ubuntu 22 [x] (clean working tree) | Win 11 [ ] | Unit Tests/Typecheck [ ] (no app code yet)
+- **Next Step:** Commit `LICENSE`, then scaffold Chunk 1.1 (minimal runnable Electron + React + Vite + TS + Tailwind dark-mode shell).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): Phase 0 Foundation
 - **Files:** `.editorconfig`, `.gitattributes`, `.gitignore`, `README.md`, `AGENTS.md`, `docs/*`, `adapters/*`
 - **Summary:**

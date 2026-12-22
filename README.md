@@ -39,4 +39,4 @@ This repo is built to stay coherent across multiple AI assistants and sessions:
 - Git
 
 ## License
-To be finalized (`MIT`, `GPL-3.0`, or `AGPL-3.0`).
+MIT — see [`LICENSE`](./LICENSE).
