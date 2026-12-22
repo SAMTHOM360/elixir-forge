@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { IPC_CHANNELS, type AppInfo } from '@shared/ipc'
 import { registerWorkspaceIpcHandlers } from './ipc/workspace'
+import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ipc/staging'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -65,7 +66,8 @@ function registerIpcHandlers(): void {
 
 app.whenReady().then(() => {
   registerIpcHandlers()
-  registerWorkspaceIpcHandlers(() => mainWindow)
+  registerWorkspaceIpcHandlers(() => mainWindow, clearStagingForWorkspaceSwitch)
+  registerStagingIpcHandlers()
   mainWindow = createMainWindow()
 
   app.on('activate', () => {

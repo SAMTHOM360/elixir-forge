@@ -3,9 +3,9 @@
 - **Project Stage:** Phase 1 — Core IDE & Safety Foundation
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Chunk 1.2 (`02-workspace-jail`) implemented & verified (`typecheck`, `test` 8/8, `build` all exited 0). Ready for manual GUI test & commit.
-- **Active Task:** Smoke test Chunk 1.2 in `npm run dev` (Open Folder, filter, preview file, Copy Context), then commit and start Chunk 1.3.
-- **Next Immediate Step:** Implement Chunk 1.3 (`03-staging-diff`: `PendingEdit` queue, checkpoints/rollback, unit tests, lazy-loaded Monaco `<DiffEditor />` pane).
+- **Last Working State:** Chunk 1.3a (`03-staging-diff` core + IPC + `StagingPane` + `SimpleDiffView` + checkpoint rollback) verified (`typecheck`, `npm test` 10/10, `build` all exited 0). Ready for GUI test & commit.
+- **Active Task:** Smoke test Chunk 1.3a (`Test` stage button -> diff review -> Accept -> Rollback), then commit and do Chunk 1.3b (lazy-loaded local Monaco `<DiffEditor />`).
+- **Next Immediate Step:** Chunk 1.3b — bundle `monaco-editor` locally (offline/CSP-safe, zero CDN) and swap into `DiffPane` with side-by-side & inline toggle.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -13,8 +13,8 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | # | Section | Status | Phase | Ubuntu 22 | Win 11 | Last AI |
 |---|---|---|---|---|---|---|
 | 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
-| 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[~]` | P1 | Tests+Build OK | - | Gemini |
-| 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[ ]` | P1 | - | - | - |
+| 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
+| 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[~]` | P1 | Tests+Build OK | - | Gemini |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[ ]` | P2 | - | - | - |
 | 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[ ]` | P3 | - | - | - |
 | 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[ ]` | P4 | - | - | - |

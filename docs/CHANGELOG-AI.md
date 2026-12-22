@@ -12,6 +12,17 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): 03 (Chunk 1.3a Staging Diff & Checkpoints)
+- **Files:** `src/core/checkpoints.ts`, `src/core/staging-queue.ts`, `src/shared/ipc.ts`, `src/main/ipc/staging.ts`, `src/main/ipc/workspace.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/StagingPane.tsx`, `src/renderer/src/components/SimpleDiffView.tsx`, `src/renderer/src/App.tsx`, `tests/staging-diff.test.ts`, `docs/*`
+- **Summary:**
+  - Added binary-safe atomic `CheckpointStore` (`.elixir-forge/checkpoints/`) with manifest listing and exact-byte rollback (removes newly created files on restore).
+  - Added `StagingQueue` enforcing Folder Jail, deduplicating by `relPath`, preserving `LF`/`CRLF`, running all-or-nothing SHA-256 disk-conflict checks, and auto-creating a checkpoint before applying accepted edits.
+  - Wired `staging:*` and `checkpoint:*` IPC (plus clearing pending queue on workspace switch) and built `StagingPane` (accept/reject single or batch, rollback history, `Test` stage button) + `SimpleDiffView`.
+  - Added `tests/staging-diff.test.ts` covering create/modify/delete, CRLF, jail escape, conflict blocking, partial-apply refusal, and rollback.
+- **Cross-Deps Impacted:** `src/shared/ipc.ts` (`ElixirApi` expanded), `02-workspace-jail` (`onWorkspaceChanged` hook), `03-staging-diff` contracts.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 10/10 in 75ms, `build` passed) | Win 11 [ ] | GUI smoke test [ ] (user to test `npm run dev`)
+- **Next Step:** Smoke test Stage -> Diff -> Accept -> Rollback, commit Chunk 1.3a, then build Chunk 1.3b (lazy-loaded local `monaco-editor` DiffEditor).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): 02 (Chunk 1.2 Workspace & Folder Jail)
 - **Files:** `src/core/eol.ts`, `src/core/workspace-jail.ts`, `src/shared/ipc.ts`, `src/main/ipc/workspace.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/WorkspacePane.tsx`, `src/renderer/src/App.tsx`, `tsconfig.test.json`, `tests/workspace-jail.test.ts`, `package.json`, `docs/*`
 - **Summary:**

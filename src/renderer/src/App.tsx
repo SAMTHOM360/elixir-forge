@@ -5,13 +5,20 @@ import {
   ChevronDown,
   ChevronUp,
   FileCode2,
-  GitCompareArrows,
   Plus,
   Sparkles,
   Terminal,
   X
 } from 'lucide-react'
-import type { AppInfo, WorkspaceFileResult, WorkspaceTreeResult } from '@shared/ipc'
+import type {
+  AppInfo,
+  CheckpointSummaryDto,
+  PendingEditDto,
+  WorkspaceFileResult,
+  WorkspaceTreeResult
+} from '@shared/ipc'
+import SimpleDiffView from './components/SimpleDiffView'
+import StagingPane from './components/StagingPane'
 import WorkspacePane from './components/WorkspacePane'
 
 const PLACEHOLDER_TABS = [
@@ -33,6 +40,12 @@ export default function App() {
   const [previewFile, setPreviewFile] = useState<WorkspaceFileResult | null>(null)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
+  const [pendingEdits, setPendingEdits] = useState<PendingEditDto[]>([])
+  const [checkpoints, setCheckpoints] = useState<CheckpointSummaryDto[]>([])
+  const [activeEditId, setActiveEditId] = useState<string | null>(null)
+  const [stagingBusy, setStagingBusy] = useState<boolean>(false)
+  const [stagingError, setStagingError] = useState<string | null>(null)
+
   useEffect(() => {
     let mounted = true
     window.elixir
@@ -52,7 +65,21 @@ export default function App() {
     setStatusNotice(msg)
     setTimeout(() => {
       setStatusNotice((curr) => (curr === msg ? null : curr))
-    }, 2800)
+    }, 3000)
+  }, [])
+
+  const refreshStagingAndCheckpoints = useCallback(async () => {
+    try {
+      const [staged, cps] = await Promise.all([
+        window.elixir.listStaged(),
+        window.elixir.listCheckpoints()
+      ])
+      setPendingEdits(staged)
+      setCheckpoints(cps)
+      setActiveEditId((prev) => (prev && staged.some((e) => e.id === prev) ? prev : null))
+    } catch (err: unknown) {
+      setStagingError(err instanceof Error ? err.message : 'Failed to load staging state.')
+    }
   }, [])
 
   const refreshTree = useCallback(async () => {
@@ -61,30 +88,34 @@ export default function App() {
     try {
       const tree = await window.elixir.listTree()
       setWorkspace(tree)
+      await refreshStagingAndCheckpoints()
     } catch (err: unknown) {
       setWsError(err instanceof Error ? err.message : 'Failed to read workspace folder.')
     } finally {
       setWsLoading(false)
     }
-  }, [])
+  }, [refreshStagingAndCheckpoints])
 
   const handleOpenFolder = useCallback(async () => {
     setWsLoading(true)
     setWsError(null)
+    setStagingError(null)
     try {
       const picked = await window.elixir.pickFolder()
       if (!picked) return
       setSelectedPaths(new Set())
       setPreviewFile(null)
+      setActiveEditId(null)
       const tree = await window.elixir.listTree()
       setWorkspace(tree)
+      await refreshStagingAndCheckpoints()
       showNotice(`Jailed to ${picked.name}`)
     } catch (err: unknown) {
       setWsError(err instanceof Error ? err.message : 'Failed to open workspace folder.')
     } finally {
       setWsLoading(false)
     }
-  }, [showNotice])
+  }, [refreshStagingAndCheckpoints, showNotice])
 
   const handleToggleSelect = useCallback((relPath: string) => {
     setSelectedPaths((prev) => {
@@ -113,11 +144,116 @@ export default function App() {
     setWsError(null)
     try {
       const file = await window.elixir.readFile(relPath)
+      setActiveEditId(null)
       setPreviewFile(file)
     } catch (err: unknown) {
       setWsError(err instanceof Error ? err.message : `Cannot preview ${relPath}`)
     }
   }, [])
+
+  const handleStageTestEdit = useCallback(async () => {
+    setStagingBusy(true)
+    setStagingError(null)
+    try {
+      let edit: PendingEditDto
+      if (previewFile && !previewFile.sensitive) {
+        const updated = `${previewFile.content}\n// [ElixirForge staging test] ${new Date().toISOString()}\n`
+        edit = await window.elixir.stageEdit({
+          relPath: previewFile.relPath,
+          kind: 'modify',
+          proposedContent: updated,
+          source: 'test-sim',
+          summary: 'Verify diff review and rollback'
+        })
+      } else {
+        edit = await window.elixir.stageEdit({
+          relPath: 'elixir-forge-staging-test.txt',
+          kind: 'create',
+          proposedContent: `Created via Staging Diff Queue\nTimestamp: ${new Date().toISOString()}\n`,
+          source: 'test-sim',
+          summary: 'Verify create staging and rollback'
+        })
+      }
+      await refreshStagingAndCheckpoints()
+      setActiveEditId(edit.id)
+      showNotice(`Staged ${edit.kind}: ${edit.relPath}`)
+    } catch (err: unknown) {
+      setStagingError(err instanceof Error ? err.message : 'Failed to stage test edit.')
+    } finally {
+      setStagingBusy(false)
+    }
+  }, [previewFile, refreshStagingAndCheckpoints, showNotice])
+
+  const handleAcceptIds = useCallback(
+    async (ids: string[]) => {
+      if (ids.length === 0) return
+      setStagingBusy(true)
+      setStagingError(null)
+      try {
+        const result = await window.elixir.acceptStaged(ids)
+        setPreviewFile(null)
+        await refreshTree()
+        showNotice(`Applied ${result.applied.length} edit(s) · checkpoint saved`)
+      } catch (err: unknown) {
+        setStagingError(err instanceof Error ? err.message : 'Failed to apply staged edit(s).')
+        await refreshStagingAndCheckpoints()
+      } finally {
+        setStagingBusy(false)
+      }
+    },
+    [refreshStagingAndCheckpoints, refreshTree, showNotice]
+  )
+
+  const handleReject = useCallback(
+    async (id: string) => {
+      setStagingBusy(true)
+      setStagingError(null)
+      try {
+        await window.elixir.rejectStaged(id)
+        await refreshStagingAndCheckpoints()
+        showNotice('Rejected staged edit')
+      } catch (err: unknown) {
+        setStagingError(err instanceof Error ? err.message : 'Failed to reject edit.')
+      } finally {
+        setStagingBusy(false)
+      }
+    },
+    [refreshStagingAndCheckpoints, showNotice]
+  )
+
+  const handleRejectAll = useCallback(async () => {
+    setStagingBusy(true)
+    setStagingError(null)
+    try {
+      const count = await window.elixir.rejectAllStaged()
+      await refreshStagingAndCheckpoints()
+      showNotice(`Rejected ${count} staged edit(s)`)
+    } catch (err: unknown) {
+      setStagingError(err instanceof Error ? err.message : 'Failed to reject edits.')
+    } finally {
+      setStagingBusy(false)
+    }
+  }, [refreshStagingAndCheckpoints, showNotice])
+
+  const handleRestoreCheckpoint = useCallback(
+    async (checkpointId: string) => {
+      setStagingBusy(true)
+      setStagingError(null)
+      try {
+        const res = await window.elixir.restoreCheckpoint(checkpointId)
+        setPreviewFile(null)
+        await refreshTree()
+        showNotice(`Rolled back (${res.restored.length} restored, ${res.removed.length} removed)`)
+      } catch (err: unknown) {
+        setStagingError(err instanceof Error ? err.message : 'Rollback failed.')
+      } finally {
+        setStagingBusy(false)
+      }
+    },
+    [refreshTree, showNotice]
+  )
+
+  const activeEdit = activeEditId ? pendingEdits.find((e) => e.id === activeEditId) ?? null : null
 
   return (
     <div className="flex h-full w-full flex-col bg-forge-bg text-slate-200">
@@ -166,7 +302,6 @@ export default function App() {
 
       {/* 3-Pane Workspace */}
       <div className="flex min-h-0 flex-1">
-        {/* Left Panel: Jailed Workspace Tree & Context Picker */}
         <WorkspacePane
           workspace={workspace}
           loading={wsLoading}
@@ -180,7 +315,7 @@ export default function App() {
           onPreviewFile={(rel) => void handlePreviewFile(rel)}
         />
 
-        {/* Center Panel: Multi-Account Web-AI Tabs */}
+        {/* Center Panel: Multi-Account Web-AI Tabs / Diff / Preview */}
         <main className="flex min-w-0 flex-1 flex-col bg-forge-bg">
           <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-forge-border bg-forge-panel/60 px-2">
             {PLACEHOLDER_TABS.map((tab) => {
@@ -214,7 +349,15 @@ export default function App() {
             </button>
           </div>
 
-          {previewFile ? (
+          {activeEdit ? (
+            <SimpleDiffView
+              edit={activeEdit}
+              busy={stagingBusy}
+              onAccept={(id) => void handleAcceptIds([id])}
+              onReject={(id) => void handleReject(id)}
+              onClose={() => setActiveEditId(null)}
+            />
+          ) : previewFile ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="flex h-8 shrink-0 items-center justify-between border-b border-forge-border bg-forge-panel/40 px-3 text-[11px]">
                 <div className="flex min-w-0 items-center gap-2">
@@ -252,17 +395,17 @@ export default function App() {
                   <Bot className="h-5 w-5" />
                 </div>
                 <h1 className="text-base font-semibold text-slate-100">
-                  Chunk 1.2 Folder Jail Ready
+                  Chunk 1.3a Staging Diff Ready
                 </h1>
                 <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                  Click <span className="font-medium text-indigo-300">Open Folder</span> on the left
-                  to load a jailed file tree, check files to copy context, or click any file to
-                  inspect its content and detected line endings.
+                  Open a folder, then click <span className="font-medium text-indigo-300">Test</span>{' '}
+                  in the right panel to stage a safe edit, preview it side-by-side, accept it with
+                  an automatic snapshot checkpoint, and roll back cleanly.
                 </p>
                 <div className="mt-4 grid grid-cols-2 gap-2 text-left text-[11px]">
                   <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
                     <div className="text-slate-500">Next</div>
-                    <div className="mt-0.5 font-medium text-slate-200">Chunk 1.3 Staging Diff</div>
+                    <div className="mt-0.5 font-medium text-slate-200">Chunk 1.3b Monaco Diff</div>
                   </div>
                   <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
                     <div className="text-slate-500">Phase 2</div>
@@ -274,28 +417,21 @@ export default function App() {
           )}
         </main>
 
-        {/* Right Panel: Pre-Change Diff Queue */}
-        <section className="flex w-80 shrink-0 flex-col border-l border-forge-border bg-forge-panel">
-          <div className="flex h-9 items-center justify-between border-b border-forge-border px-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-              <GitCompareArrows className="h-3.5 w-3.5" />
-              <span>Staging Diff</span>
-            </div>
-            <span className="rounded bg-forge-elevated px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
-              0 pending
-            </span>
-          </div>
-
-          <div className="flex flex-1 flex-col items-center justify-center p-5 text-center">
-            <div className="mb-3 rounded-xl border border-dashed border-forge-border bg-forge-bg/60 p-3">
-              <GitCompareArrows className="h-5 w-5 text-slate-500" />
-            </div>
-            <p className="text-xs font-medium text-slate-300">Zero pending changes</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              AI-proposed edits will queue here for Monaco side-by-side review before touching disk.
-            </p>
-          </div>
-        </section>
+        <StagingPane
+          hasWorkspace={Boolean(workspace)}
+          pending={pendingEdits}
+          checkpoints={checkpoints}
+          activeEditId={activeEditId}
+          busy={stagingBusy}
+          error={stagingError}
+          onSelectEdit={(id) => setActiveEditId(id)}
+          onAccept={(id) => void handleAcceptIds([id])}
+          onAcceptAll={() => void handleAcceptIds(pendingEdits.map((e) => e.id))}
+          onReject={(id) => void handleReject(id)}
+          onRejectAll={() => void handleRejectAll()}
+          onRestoreCheckpoint={(id) => void handleRestoreCheckpoint(id)}
+          onStageTestEdit={() => void handleStageTestEdit()}
+        />
       </div>
 
       {/* Collapsible Bottom Terminal Drawer */}
@@ -325,14 +461,10 @@ export default function App() {
             IPC Secure
           </span>
           <span>Mode: Free-Tier First</span>
-          {workspace && (
-            <span className="text-slate-500">Root: {workspace.rootName}</span>
-          )}
+          {workspace && <span className="text-slate-500">Root: {workspace.rootName}</span>}
         </div>
         <div className="flex items-center gap-3 font-mono">
-          <span>
-            {appInfo ? `${appInfo.platform}/${appInfo.arch}` : 'detecting...'}
-          </span>
+          <span>{appInfo ? `${appInfo.platform}/${appInfo.arch}` : 'detecting...'}</span>
           <span>{appInfo ? `Electron ${appInfo.electron}` : ''}</span>
           <span>{appInfo ? `Node ${appInfo.node}` : ''}</span>
         </div>
