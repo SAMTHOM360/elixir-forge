@@ -10,7 +10,20 @@ export const IPC_CHANNELS = {
   STAGING_REJECT_ALL: 'staging:reject-all',
   STAGING_ACCEPT: 'staging:accept',
   CHECKPOINT_LIST: 'checkpoint:list',
-  CHECKPOINT_RESTORE: 'checkpoint:restore'
+  CHECKPOINT_RESTORE: 'checkpoint:restore',
+  ADAPTERS_LIST: 'adapters:list',
+  ADAPTERS_SAVE_CUSTOM: 'adapters:save-custom',
+  TABS_LIST: 'tabs:list',
+  TABS_CREATE: 'tabs:create',
+  TABS_ACTIVATE: 'tabs:activate',
+  TABS_HIBERNATE: 'tabs:hibernate',
+  TABS_CLOSE: 'tabs:close',
+  TABS_RELOAD: 'tabs:reload',
+  TABS_NAV_BACK: 'tabs:nav-back',
+  TABS_NAV_FORWARD: 'tabs:nav-forward',
+  TABS_SET_VIEWPORT: 'tabs:set-viewport',
+  TABS_OPEN_EXTERNAL: 'tabs:open-external',
+  TABS_STATE_CHANGED: 'tabs:state-changed'
 } as const
 
 export interface AppInfo {
@@ -105,6 +118,73 @@ export interface RestoreCheckpointResultDto {
   removed: string[]
 }
 
+export interface SiteAdapterDto {
+  schemaVersion: 1
+  id: string
+  name: string
+  url: string
+  category: 'built-in' | 'custom'
+  enabled: boolean
+  authMode: 'webview-or-cdp' | 'cdp-recommended' | 'webview-only'
+  selectors: {
+    input: string
+    sendButton: string
+    responseContainer: string
+    stopButton: string
+  }
+  limitKeywords: string[]
+  notes?: string
+}
+
+export interface AdaptersListResultDto {
+  adapters: SiteAdapterDto[]
+  issues: Array<{ file: string; error: string }>
+}
+
+export type TabRuntimeStatus = 'hibernated' | 'loading' | 'ready' | 'error'
+
+export interface BrowserTabDto {
+  id: string
+  adapterId: string
+  label: string
+  url: string
+  partition: string
+  authMode: 'webview-or-cdp' | 'cdp-recommended' | 'webview-only'
+  status: TabRuntimeStatus
+  currentUrl: string
+  canGoBack: boolean
+  canGoForward: boolean
+  errorMessage?: string
+}
+
+export interface TabsSnapshotDto {
+  tabs: BrowserTabDto[]
+  activeTabId: string | null
+}
+
+export interface CreateTabInputDto {
+  adapterId: string
+  label?: string
+}
+
+export interface CreateCustomAdapterInputDto {
+  id: string
+  name: string
+  url: string
+  inputSelector?: string
+  sendSelector?: string
+  responseSelector?: string
+  stopSelector?: string
+}
+
+export interface TabViewportBoundsDto {
+  x: number
+  y: number
+  width: number
+  height: number
+  visible: boolean
+}
+
 export interface ElixirApi {
   getAppInfo: () => Promise<AppInfo>
   pickFolder: () => Promise<WorkspaceInfo | null>
@@ -118,4 +198,17 @@ export interface ElixirApi {
   acceptStaged: (ids: string[]) => Promise<AcceptEditsResultDto>
   listCheckpoints: () => Promise<CheckpointSummaryDto[]>
   restoreCheckpoint: (checkpointId: string) => Promise<RestoreCheckpointResultDto>
+  listAdapters: () => Promise<AdaptersListResultDto>
+  saveCustomAdapter: (input: CreateCustomAdapterInputDto) => Promise<SiteAdapterDto>
+  listTabs: () => Promise<TabsSnapshotDto>
+  createTab: (input: CreateTabInputDto) => Promise<TabsSnapshotDto>
+  activateTab: (tabId: string) => Promise<TabsSnapshotDto>
+  hibernateTab: (tabId: string) => Promise<TabsSnapshotDto>
+  closeTab: (tabId: string) => Promise<TabsSnapshotDto>
+  reloadTab: (tabId: string) => Promise<void>
+  navBackTab: (tabId: string) => Promise<void>
+  navForwardTab: (tabId: string) => Promise<void>
+  setTabViewport: (bounds: TabViewportBoundsDto) => Promise<void>
+  openTabExternal: (tabId: string) => Promise<void>
+  onTabsStateChanged: (listener: (snapshot: TabsSnapshotDto) => void) => () => void
 }

@@ -3,9 +3,9 @@
 - **Project Stage:** Phase 2 — Web-Tab Bridge & Multi-Account AI Tabs
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Chunk 2.1 (`04-web-tab-bridge` pure core: `adapter-loader.ts`, `block-parser.ts`, `web-tab-core.test.ts`) verified (`typecheck`, `npm test` 17/17, `build` all exited 0). Ready to commit.
-- **Active Task:** Commit Chunk 2.1, then build Chunk 2.2 (real `WebContentsView` multi-account tabs + hibernation + safe overlay hiding).
-- **Next Immediate Step:** Chunk 2.2 — `src/main/tabs/tab-manager.ts`, `tabs:*` IPC, isolated `persist:<accountId>` partitions, and live embedded tabs in the center pane.
+- **Last Working State:** Chunk 2.2 (`TabManager` with isolated `persist:` `WebContentsView` tabs, hibernation, `NewTabModal`, and overlay hiding) built & tested (`typecheck`, `npm test` 17/17, `build` exited 0). Ready for GUI test & commit.
+- **Active Task:** Smoke test Chunk 2.2 in `npm run dev` (wake tabs, add Claude #2 or custom site, check Monaco Diff hides native view cleanly, sleep tab), then commit.
+- **Next Immediate Step:** Chunk 2.3 — Prompt injection, response extraction + `block-parser` -> `StagingQueue` bridge, plus real Chrome CDP attach guide/launcher.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

@@ -3,8 +3,11 @@ import { join } from 'node:path'
 import { IPC_CHANNELS, type AppInfo } from '@shared/ipc'
 import { registerWorkspaceIpcHandlers } from './ipc/workspace'
 import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ipc/staging'
+import { registerTabIpcHandlers } from './ipc/tabs'
+import { TabManager } from './tabs/tab-manager'
 
 let mainWindow: BrowserWindow | null = null
+const tabManager = new TabManager(() => mainWindow)
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -29,6 +32,7 @@ function createMainWindow(): BrowserWindow {
   })
 
   win.on('closed', () => {
+    tabManager.disposeAll()
     if (mainWindow === win) mainWindow = null
   })
 
@@ -68,6 +72,7 @@ app.whenReady().then(() => {
   registerIpcHandlers()
   registerWorkspaceIpcHandlers(() => mainWindow, clearStagingForWorkspaceSwitch)
   registerStagingIpcHandlers()
+  registerTabIpcHandlers(tabManager)
   mainWindow = createMainWindow()
 
   app.on('activate', () => {

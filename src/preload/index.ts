@@ -2,13 +2,19 @@ import { contextBridge, ipcRenderer } from 'electron'
 import {
   IPC_CHANNELS,
   type AcceptEditsResultDto,
+  type AdaptersListResultDto,
   type AppInfo,
   type CheckpointSummaryDto,
   type ContextBundleResult,
+  type CreateCustomAdapterInputDto,
+  type CreateTabInputDto,
   type ElixirApi,
   type PendingEditDto,
   type RestoreCheckpointResultDto,
+  type SiteAdapterDto,
   type StageEditInput,
+  type TabsSnapshotDto,
+  type TabViewportBoundsDto,
   type WorkspaceFileResult,
   type WorkspaceInfo,
   type WorkspaceTreeResult
@@ -35,7 +41,39 @@ const api: ElixirApi = {
   listCheckpoints: (): Promise<CheckpointSummaryDto[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_LIST),
   restoreCheckpoint: (checkpointId: string): Promise<RestoreCheckpointResultDto> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_RESTORE, checkpointId)
+    ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_RESTORE, checkpointId),
+  listAdapters: (): Promise<AdaptersListResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ADAPTERS_LIST),
+  saveCustomAdapter: (input: CreateCustomAdapterInputDto): Promise<SiteAdapterDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ADAPTERS_SAVE_CUSTOM, input),
+  listTabs: (): Promise<TabsSnapshotDto> => ipcRenderer.invoke(IPC_CHANNELS.TABS_LIST),
+  createTab: (input: CreateTabInputDto): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_CREATE, input),
+  activateTab: (tabId: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_ACTIVATE, tabId),
+  hibernateTab: (tabId: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_HIBERNATE, tabId),
+  closeTab: (tabId: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_CLOSE, tabId),
+  reloadTab: (tabId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_RELOAD, tabId),
+  navBackTab: (tabId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_NAV_BACK, tabId),
+  navForwardTab: (tabId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_NAV_FORWARD, tabId),
+  setTabViewport: (bounds: TabViewportBoundsDto): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_SET_VIEWPORT, bounds),
+  openTabExternal: (tabId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_OPEN_EXTERNAL, tabId),
+  onTabsStateChanged: (listener: (snapshot: TabsSnapshotDto) => void): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, snapshot: TabsSnapshotDto) => {
+      listener(snapshot)
+    }
+    ipcRenderer.on(IPC_CHANNELS.TABS_STATE_CHANGED, wrapped)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.TABS_STATE_CHANGED, wrapped)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

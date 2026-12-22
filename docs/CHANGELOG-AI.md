@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): 04 (Chunk 2.2 Live Multi-Account WebContentsView Tabs)
+- **Files:** `src/shared/ipc.ts`, `src/main/tabs/tab-manager.ts`, `src/main/ipc/tabs.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/WebTabsPane.tsx`, `src/renderer/src/components/NewTabModal.tsx`, `src/renderer/src/App.tsx`, `docs/*`
+- **Summary:**
+  - Built `TabManager` using Electron `WebContentsView` with isolated `persist:elixir-<tabId>` cookie partitions (multi-account support), stripped `Electron/` UA token, OAuth login popups inside the same partition, and `userData/tabs.json` persistence.
+  - Tabs start hibernated (0 MB RAM) and wake on demand; manual **Sleep** button destroys view while preserving login cookies; `NewTabModal` adds extra accounts or custom web-AI URLs (`userData/adapters/`).
+  - `ResizeObserver` snaps `WebContentsView` pixel-perfect inside `WebTabsViewport` and automatically hides the native view whenever Monaco Diff, File Preview, or Modals open.
+- **Cross-Deps Impacted:** `src/shared/ipc.ts` (`adapters:*`, `tabs:*`, `onTabsStateChanged`), `04-web-tab-bridge` -> ready for Chunk 2.3 prompt/extract loop.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 17/17, `build` passed) | Win 11 [ ] | GUI smoke test [ ] (user to test `npm run dev`)
+- **Next Step:** Smoke test live tabs + hibernation + overlay hiding in `npm run dev`, commit Chunk 2.2, then build Chunk 2.3 (Send Context -> Extract & Parse -> Stage Diff + Chrome CDP attach).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): 04 (Chunk 2.1 Adapter Loader & Block Parser)
 - **Files:** `src/core/adapter-loader.ts`, `src/core/block-parser.ts`, `tests/web-tab-core.test.ts`, `docs/*`
 - **Summary:**

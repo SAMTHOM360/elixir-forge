@@ -1,36 +1,32 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
-  Bot,
   ChevronDown,
   ChevronUp,
   FileCode2,
-  Plus,
   Sparkles,
   Terminal,
   X
 } from 'lucide-react'
 import type {
   AppInfo,
+  BrowserTabDto,
   CheckpointSummaryDto,
+  CreateCustomAdapterInputDto,
   PendingEditDto,
+  SiteAdapterDto,
   WorkspaceFileResult,
   WorkspaceTreeResult
 } from '@shared/ipc'
-const MonacoDiffPane = lazy(() => import('./components/MonacoDiffPane'))
+import NewTabModal from './components/NewTabModal'
 import StagingPane from './components/StagingPane'
+import WebTabsViewport, { WebTabStrip } from './components/WebTabsPane'
 import WorkspacePane from './components/WorkspacePane'
 
-const PLACEHOLDER_TABS = [
-  { id: 'ai-studio', label: 'AI Studio', badge: 'CDP' },
-  { id: 'claude-1', label: 'Claude #1', badge: 'Free' },
-  { id: 'qwen', label: 'Qwen', badge: 'Free' },
-  { id: 'glm', label: 'GLM', badge: 'Free' }
-]
+const MonacoDiffPane = lazy(() => import('./components/MonacoDiffPane'))
 
 export default function App() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
-  const [activeTab, setActiveTab] = useState<string>('claude-1')
   const [terminalOpen, setTerminalOpen] = useState<boolean>(false)
 
   const [workspace, setWorkspace] = useState<WorkspaceTreeResult | null>(null)
@@ -46,6 +42,13 @@ export default function App() {
   const [stagingBusy, setStagingBusy] = useState<boolean>(false)
   const [stagingError, setStagingError] = useState<string | null>(null)
 
+  const [adapters, setAdapters] = useState<SiteAdapterDto[]>([])
+  const [tabs, setTabs] = useState<BrowserTabDto[]>([])
+  const [activeTabId, setActiveTabId] = useState<string | null>(null)
+  const [newTabModalOpen, setNewTabModalOpen] = useState<boolean>(false)
+  const [tabModalBusy, setTabModalBusy] = useState<boolean>(false)
+  const [tabModalError, setTabModalError] = useState<string | null>(null)
+
   useEffect(() => {
     let mounted = true
     window.elixir
@@ -53,11 +56,25 @@ export default function App() {
       .then((info) => {
         if (mounted) setAppInfo(info)
       })
-      .catch(() => {
-        // Keep shell usable even if running outside Electron during UI checks
+      .catch(() => {})
+
+    Promise.all([window.elixir.listAdapters(), window.elixir.listTabs()])
+      .then(([adRes, tabSnap]) => {
+        if (!mounted) return
+        setAdapters(adRes.adapters)
+        setTabs(tabSnap.tabs)
+        setActiveTabId(tabSnap.activeTabId)
       })
+      .catch(() => {})
+
+    const unsub = window.elixir.onTabsStateChanged((snap) => {
+      setTabs(snap.tabs)
+      setActiveTabId(snap.activeTabId)
+    })
+
     return () => {
       mounted = false
+      unsub()
     }
   }, [])
 
@@ -253,7 +270,76 @@ export default function App() {
     [refreshTree, showNotice]
   )
 
+  const handleSelectTab = useCallback(async (tabId: string) => {
+    setActiveEditId(null)
+    setPreviewFile(null)
+    const snap = await window.elixir.activateTab(tabId)
+    setTabs(snap.tabs)
+    setActiveTabId(snap.activeTabId)
+  }, [])
+
+  const handleHibernateTab = useCallback(
+    async (tabId: string) => {
+      const snap = await window.elixir.hibernateTab(tabId)
+      setTabs(snap.tabs)
+      setActiveTabId(snap.activeTabId)
+      showNotice('Tab hibernated (session cookies kept)')
+    },
+    [showNotice]
+  )
+
+  const handleCloseTab = useCallback(async (tabId: string) => {
+    const snap = await window.elixir.closeTab(tabId)
+    setTabs(snap.tabs)
+    setActiveTabId(snap.activeTabId)
+  }, [])
+
+  const handleCreateTab = useCallback(
+    async (adapterId: string, label?: string) => {
+      setTabModalBusy(true)
+      setTabModalError(null)
+      try {
+        setActiveEditId(null)
+        setPreviewFile(null)
+        const snap = await window.elixir.createTab({ adapterId, label })
+        setTabs(snap.tabs)
+        setActiveTabId(snap.activeTabId)
+        setNewTabModalOpen(false)
+      } catch (err: unknown) {
+        setTabModalError(err instanceof Error ? err.message : 'Failed to create tab.')
+      } finally {
+        setTabModalBusy(false)
+      }
+    },
+    []
+  )
+
+  const handleCreateCustomSite = useCallback(
+    async (input: CreateCustomAdapterInputDto, label?: string) => {
+      setTabModalBusy(true)
+      setTabModalError(null)
+      try {
+        const saved = await window.elixir.saveCustomAdapter(input)
+        const adRes = await window.elixir.listAdapters()
+        setAdapters(adRes.adapters)
+        setActiveEditId(null)
+        setPreviewFile(null)
+        const snap = await window.elixir.createTab({ adapterId: saved.id, label })
+        setTabs(snap.tabs)
+        setActiveTabId(snap.activeTabId)
+        setNewTabModalOpen(false)
+        showNotice(`Added custom adapter: ${saved.name}`)
+      } catch (err: unknown) {
+        setTabModalError(err instanceof Error ? err.message : 'Failed to save custom site.')
+      } finally {
+        setTabModalBusy(false)
+      }
+    },
+    [showNotice]
+  )
+
   const activeEdit = activeEditId ? pendingEdits.find((e) => e.id === activeEditId) ?? null : null
+  const showingOverlay = Boolean(activeEdit || previewFile || newTabModalOpen)
 
   return (
     <div className="flex h-full w-full flex-col bg-forge-bg text-slate-200">
@@ -315,39 +401,20 @@ export default function App() {
           onPreviewFile={(rel) => void handlePreviewFile(rel)}
         />
 
-        {/* Center Panel: Multi-Account Web-AI Tabs / Diff / Preview */}
+        {/* Center Panel: Live Isolated Web-AI Tabs / Monaco Diff / Preview */}
         <main className="flex min-w-0 flex-1 flex-col bg-forge-bg">
-          <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-forge-border bg-forge-panel/60 px-2">
-            {PLACEHOLDER_TABS.map((tab) => {
-              const active = tab.id === activeTab
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-t-md px-2.5 py-1 text-xs transition ${
-                    active
-                      ? 'bg-forge-bg text-slate-100 ring-1 ring-forge-border'
-                      : 'text-slate-400 hover:bg-forge-elevated/60 hover:text-slate-200'
-                  }`}
-                >
-                  <Bot className="h-3.5 w-3.5 text-indigo-300" />
-                  <span>{tab.label}</span>
-                  <span className="rounded bg-forge-elevated px-1 py-0.2 text-[9px] text-slate-400">
-                    {tab.badge}
-                  </span>
-                </button>
-              )
-            })}
-            <button
-              type="button"
-              disabled
-              className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-500"
-              title="Custom site adapters arrive in Phase 2"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <WebTabStrip
+            tabs={tabs}
+            activeTabId={activeTabId}
+            showingOverlay={Boolean(activeEdit || previewFile)}
+            onSelectTab={(id) => void handleSelectTab(id)}
+            onHibernateTab={(id) => void handleHibernateTab(id)}
+            onCloseTab={(id) => void handleCloseTab(id)}
+            onOpenNewTabModal={() => {
+              setTabModalError(null)
+              setNewTabModalOpen(true)
+            }}
+          />
 
           {activeEdit ? (
             <Suspense
@@ -397,31 +464,21 @@ export default function App() {
               </pre>
             </div>
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-              <div className="max-w-md rounded-2xl border border-forge-border bg-forge-panel/80 p-6 shadow-xl">
-                <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/25">
-                  <Bot className="h-5 w-5" />
-                </div>
-                <h1 className="text-base font-semibold text-slate-100">
-                  Phase 1 Core IDE Ready
-                </h1>
-                <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                  Open a folder, then click <span className="font-medium text-indigo-300">Test</span>{' '}
-                  in the right panel to stage a safe edit, preview it side-by-side, accept it with
-                  an automatic snapshot checkpoint, and roll back cleanly.
-                </p>
-                <div className="mt-4 grid grid-cols-2 gap-2 text-left text-[11px]">
-                  <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
-                    <div className="text-slate-500">Diff Engine</div>
-                    <div className="mt-0.5 font-medium text-slate-200">Lazy Monaco Diff</div>
-                  </div>
-                  <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
-                    <div className="text-slate-500">Next Phase</div>
-                    <div className="mt-0.5 font-medium text-slate-200">Phase 2 Web-AI Tabs</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <WebTabsViewport
+              tabs={tabs}
+              activeTabId={activeTabId}
+              showWebViewport={!showingOverlay}
+              onSelectTab={(id) => void handleSelectTab(id)}
+              onHibernateTab={(id) => void handleHibernateTab(id)}
+              onOpenNewTabModal={() => {
+                setTabModalError(null)
+                setNewTabModalOpen(true)
+              }}
+              onReload={(id) => void window.elixir.reloadTab(id)}
+              onBack={(id) => void window.elixir.navBackTab(id)}
+              onForward={(id) => void window.elixir.navForwardTab(id)}
+              onOpenExternal={(id) => void window.elixir.openTabExternal(id)}
+            />
           )}
         </main>
 
@@ -477,6 +534,17 @@ export default function App() {
           <span>{appInfo ? `Node ${appInfo.node}` : ''}</span>
         </div>
       </footer>
+
+      {newTabModalOpen && (
+        <NewTabModal
+          adapters={adapters}
+          busy={tabModalBusy}
+          error={tabModalError}
+          onCreateTab={handleCreateTab}
+          onCreateCustomSite={handleCreateCustomSite}
+          onClose={() => setNewTabModalOpen(false)}
+        />
+      )}
     </div>
   )
 }
