@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "claude",
+  "name": "Claude Web",
+  "url": "https://claude.ai/new",
+  "category": "built-in",
+  "enabled": true,
+  "authMode": "webview-or-cdp",
+  "selectors": {
+    "input": "div[contenteditable='true']",
+    "sendButton": "button[aria-label*='Send']",
+    "responseContainer": "main",
+    "stopButton": "button[aria-label*='Stop']"
+  },
+  "limitKeywords": [
+    "until ",
+    "message limit",
+    "usage limit",
+    "reached your limit",
+    "out of free messages"
+  ],
+  "notes": "Starter stub — selectors to be verified/tuned live during Phase 2. Supports multiple isolated partitions (e.g. claude-1, claude-2)."
+}

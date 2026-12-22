@@ -1,0 +1,20 @@
+# ElixirForge — Cross-Section Dependencies & Impact Matrix
+
+> Before modifying any shared contract, IPC channel, adapter schema, or storage format, check every downstream consumer below.
+
+| Producer Section | Shared Contract / Export | Consumed By | If Changed, Also Update / Re-test |
+|---|---|---|---|
+| `02-workspace-jail` | `normalizeRelPath()`, `assertInsideJail()`, `readTextPreserveEol()`, File Tree IPC | `03-staging-diff`, `04-web-tab-bridge`, `05-memory-handoff`, `06-api-router`, `07-terminal-safety` | Re-run jail-escape & Windows `\` path tests; verify LF/CRLF preservation |
+| `03-staging-diff` | `PendingEdit`, `StagingQueue` IPC, `Checkpoint` store | `01-shell-ui` (Monaco Diff pane), `04-web-tab-bridge`, `05-memory-handoff`, `06-api-router` | Update edit parser in `04`, tool executor in `06`, and diff badge counts in `01` |
+| `04-web-tab-bridge` | `SiteAdapter` schema (`adapters/*.json`), `TabState`, `BlockParser` | `01-shell-ui` (tab bar & adapter editor), `05-memory-handoff` (limit alert + brief inject) | Validate all `adapters/*.json` files + update parser unit tests |
+| `05-memory-handoff` | `TaskState`, `HandoffBrief`, `MemoryStore` interface | `01-shell-ui` (memory & handoff bar), `04-web-tab-bridge`, `06-api-router` | Keep storage behind `MemoryStore` interface so JSON -> SQLite swap stays trivial |
+| `06-api-router` | `ProviderConfig`, `CompletionRequest`, fallback chain | `01-shell-ui` (settings), `05-memory-handoff` (optional brief compressor) | Verify OpenAI-compatible & OmniRoute payload formats |
+| `07-terminal-safety` | `CommandGuard`, one-use approval flow | `01-shell-ui` (approval modal), `06-api-router` (agent commands) | Never allow auto-run bypass of catastrophic command checks |
+| `src/shared/` | IPC channel names & TypeScript DTOs | `src/main/`, `src/preload/`, `src/renderer/` | Run full `tsc --noEmit` across main, preload, core, and renderer |
+| `08-packaging-ci` | `electron-builder` config, build paths | All runtime modules (`adapters/` extraResources, native modules) | Verify packaged app finds `adapters/` on both Ubuntu 22 & Win 11 |
+
+## Interlink Checklist
+Whenever a change touches any row above:
+1. Add **`Cross-Deps Impacted:`** in `docs/CHANGELOG-AI.md`.
+2. Update this table if a new contract or consumer is added.
+3. Add a brief note under the affected consumer section's *Open Issues* if it still needs follow-up.

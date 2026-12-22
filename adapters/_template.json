@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "custom-example",
+  "name": "Custom Web AI",
+  "url": "https://example.com/chat",
+  "category": "custom",
+  "enabled": false,
+  "authMode": "webview-or-cdp",
+  "selectors": {
+    "input": "textarea",
+    "sendButton": "button[type='submit']",
+    "responseContainer": "main",
+    "stopButton": ""
+  },
+  "limitKeywords": [
+    "rate limit",
+    "quota exceeded",
+    "too many requests",
+    "try again later"
+  ],
+  "notes": "Duplicate this file to add any custom free web-AI site without rebuilding ElixirForge. Verify selectors in Phase 2."
+}

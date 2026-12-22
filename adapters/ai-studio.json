@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "ai-studio",
+  "name": "Google AI Studio",
+  "url": "https://aistudio.google.com/",
+  "category": "built-in",
+  "enabled": true,
+  "authMode": "cdp-recommended",
+  "selectors": {
+    "input": "textarea",
+    "sendButton": "button[aria-label*='Run']",
+    "responseContainer": "main",
+    "stopButton": "button[aria-label*='Stop']"
+  },
+  "limitKeywords": [
+    "quota",
+    "rate limit",
+    "resource exhausted",
+    "limit reached",
+    "try again later"
+  ],
+  "notes": "Starter stub — selectors to be verified/tuned live during Phase 2. CDP attach recommended if Google blocks embedded sign-in."
+}

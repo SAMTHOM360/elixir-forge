@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "qwen",
+  "name": "Qwen Chat",
+  "url": "https://chat.qwen.ai/",
+  "category": "built-in",
+  "enabled": true,
+  "authMode": "webview-or-cdp",
+  "selectors": {
+    "input": "textarea",
+    "sendButton": "button[type='submit']",
+    "responseContainer": "main",
+    "stopButton": ""
+  },
+  "limitKeywords": [
+    "rate limit",
+    "quota",
+    "too many requests",
+    "limit reached"
+  ],
+  "notes": "Starter stub — selectors to be verified/tuned live during Phase 2."
+}

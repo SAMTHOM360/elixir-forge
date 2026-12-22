@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-electron/
+out/
+release/
+build/
+*.AppImage
+*.deb
+*.exe
+*.blockmap
+
+# Runtime & local app data
+.elixir-forge/
+*.local.json
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.log
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Editor & OS junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+
+# Testing & caches
+coverage/
+.vite/
+.cache/
