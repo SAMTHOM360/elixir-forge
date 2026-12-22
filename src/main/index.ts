@@ -1,0 +1,74 @@
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { join } from 'node:path'
+import { IPC_CHANNELS, type AppInfo } from '@shared/ipc'
+
+function createMainWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1360,
+    height: 840,
+    minWidth: 960,
+    minHeight: 620,
+    show: false,
+    backgroundColor: '#0b0e14',
+    title: 'ElixirForge',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+
+  win.on('ready-to-show', () => {
+    win.show()
+  })
+
+  // Prevent embedded navigation from hijacking the IDE shell
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      void shell.openExternal(url)
+    }
+    return { action: 'deny' }
+  })
+
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  if (!app.isPackaged && devUrl) {
+    void win.loadURL(devUrl)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+
+  return win
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle(IPC_CHANNELS.APP_GET_INFO, (): AppInfo => {
+    return {
+      name: 'ElixirForge',
+      version: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      electron: process.versions.electron,
+      chrome: process.versions.chrome,
+      node: process.versions.node
+    }
+  })
+}
+
+app.whenReady().then(() => {
+  registerIpcHandlers()
+  createMainWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow()
+    }
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})

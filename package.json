@@ -1,0 +1,36 @@
+{
+  "name": "elixir-forge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Free-tier-driven standalone AI coding IDE for Ubuntu 22 and Windows 11",
+  "license": "MIT",
+  "author": "SAMTHOM360",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "electron:install": "install-electron --no",
+    "postinstall": "install-electron --no"
+  },
+  "dependencies": {
+    "lucide-react": "^0.544.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.2",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.1",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "tailwindcss": "^4.2.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1"
+  }
+}

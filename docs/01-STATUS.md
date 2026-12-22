@@ -1,18 +1,18 @@
 # ElixirForge — Live Status Dashboard
 
-- **Project Stage:** Phase 0 — Foundation & AI-Sync Docs
+- **Project Stage:** Phase 1 — Core IDE & Safety Foundation
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Phase 0 foundation committed on `main`. MIT `LICENSE` added.
-- **Active Task:** Ready to start Chunk 1.1 (minimal runnable Electron + React + Vite + TypeScript + Tailwind shell).
-- **Next Immediate Step:** Scaffold Chunk 1.1 configs and empty dark-mode shell (`package.json`, `tsconfig`, Vite/Electron configs, `src/main`, `src/preload`, `src/renderer`).
+- **Last Working State:** Chunk 1.1 shell visually verified on Ubuntu 22.04 (`npm run dev`, Electron 45.8.2, IPC bridge live). Ready to commit.
+- **Active Task:** Commit Chunk 1.1, then begin Chunk 1.2 (`02-workspace-jail`).
+- **Next Immediate Step:** Implement Chunk 1.2 (`src/core/workspace-jail.ts`, `src/core/eol.ts`, unit tests, jailed folder picker & file tree IPC).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 
 | # | Section | Status | Phase | Ubuntu 22 | Win 11 | Last AI |
 |---|---|---|---|---|---|---|
-| 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[ ]` | P1 | - | - | - |
+| 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
 | 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[ ]` | P1 | - | - | - |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[ ]` | P1 | - | - | - |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[ ]` | P2 | - | - | - |
@@ -32,4 +32,4 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 
 ## Backlog / Known Issues
 - Plan Chrome CDP attach mode in Section 04 to handle Google sign-in restrictions in embedded Chromium.
-- Verify Electron sandbox / Wayland vs X11 behavior on Ubuntu 22.04 during Phase 1 first launch.
+- Harmless Electron 45 log on Ubuntu 22.04: `Installed VAAPI version is too old (min 1.17, installed 1.14)` (video decode only; UI unaffected).

@@ -12,6 +12,23 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): 01 (Electron 45 Binary Fix)
+- **Files:** `package.json`, `docs/CHANGELOG-AI.md`
+- **Summary:** Electron 45 removed its built-in `postinstall` downloader and `electron-vite` reads `node_modules/electron/path.txt` directly, causing `Error: Electron uninstall`. Ran `npx install-electron --no` (downloaded Electron 45.8.2 binary + `path.txt`) and added `postinstall`/`electron:install` scripts for automatic setup on fresh Ubuntu 22 & Win 11 clones.
+- **Cross-Deps Impacted:** None.
+- **Verified:** Ubuntu 22 [x] (GUI screenshot verified: Electron 45.8.2, `linux/x64`, `IPC Secure` live; harmless VAAPI 1.14 warning) | Win 11 [ ]
+- **Next Step:** Commit Chunk 1.1, then implement Chunk 1.2 (`02-workspace-jail`).
+
+### 2026-12-22 | Gemini (via webcode) | Section(s): 01 (Chunk 1.1 Shell)
+- **Files:** `package.json`, `package-lock.json`, `electron.vite.config.ts`, `tsconfig*.json`, `src/shared/ipc.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/preload/index.d.ts`, `src/renderer/**`, `docs/01-STATUS.md`, `docs/sections/01-shell-ui.md`
+- **Summary:**
+  - Scaffolded Electron 45 + `electron-vite` 6 + Vite 7.3 + React 19 + TypeScript 5.9 + Tailwind CSS v4 + Lucide icons.
+  - Enforced `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP, and typed `window.elixir.getAppInfo()` IPC.
+  - Built sleek 3-pane dark-mode shell with collapsible terminal drawer and live runtime status bar.
+- **Cross-Deps Impacted:** Baseline `src/shared/ipc.ts` contract (`IPC_CHANNELS.APP_GET_INFO`, `ElixirApi`).
+- **Verified:** Ubuntu 22 [x] (`npm install` 0 vulns, `typecheck`, `build` passed) | Win 11 [ ] | GUI smoke test [ ] (user to run `npm run dev`)
+- **Next Step:** Run `npm run dev` to visually check the window on Ubuntu 22, commit Chunk 1.1, then build Chunk 1.2 (`02-workspace-jail`).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): Phase 0 (License)
 - **Files:** `LICENSE`, `README.md`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
 - **Summary:** Selected **MIT** license (`Copyright (c) 2026 SAMTHOM360`) for simplicity, broad contributor trust, and developer-tool ecosystem parity. Cleared license item from status backlog.
