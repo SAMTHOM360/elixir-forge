@@ -13,6 +13,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test": "node -e \"require('node:fs').rmSync('.cache/tests',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && node --test .cache/tests/tests/*.test.js",
     "electron:install": "install-electron --no",
     "postinstall": "install-electron --no"
   },

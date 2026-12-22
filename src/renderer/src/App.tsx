@@ -1,17 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
   Bot,
   ChevronDown,
   ChevronUp,
-  FolderTree,
+  FileCode2,
   GitCompareArrows,
   Plus,
-  ShieldCheck,
   Sparkles,
-  Terminal
+  Terminal,
+  X
 } from 'lucide-react'
-import type { AppInfo } from '@shared/ipc'
+import type { AppInfo, WorkspaceFileResult, WorkspaceTreeResult } from '@shared/ipc'
+import WorkspacePane from './components/WorkspacePane'
 
 const PLACEHOLDER_TABS = [
   { id: 'ai-studio', label: 'AI Studio', badge: 'CDP' },
@@ -24,6 +25,13 @@ export default function App() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
   const [activeTab, setActiveTab] = useState<string>('claude-1')
   const [terminalOpen, setTerminalOpen] = useState<boolean>(false)
+
+  const [workspace, setWorkspace] = useState<WorkspaceTreeResult | null>(null)
+  const [wsLoading, setWsLoading] = useState<boolean>(false)
+  const [wsError, setWsError] = useState<string | null>(null)
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set())
+  const [previewFile, setPreviewFile] = useState<WorkspaceFileResult | null>(null)
+  const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -40,6 +48,77 @@ export default function App() {
     }
   }, [])
 
+  const showNotice = useCallback((msg: string) => {
+    setStatusNotice(msg)
+    setTimeout(() => {
+      setStatusNotice((curr) => (curr === msg ? null : curr))
+    }, 2800)
+  }, [])
+
+  const refreshTree = useCallback(async () => {
+    setWsLoading(true)
+    setWsError(null)
+    try {
+      const tree = await window.elixir.listTree()
+      setWorkspace(tree)
+    } catch (err: unknown) {
+      setWsError(err instanceof Error ? err.message : 'Failed to read workspace folder.')
+    } finally {
+      setWsLoading(false)
+    }
+  }, [])
+
+  const handleOpenFolder = useCallback(async () => {
+    setWsLoading(true)
+    setWsError(null)
+    try {
+      const picked = await window.elixir.pickFolder()
+      if (!picked) return
+      setSelectedPaths(new Set())
+      setPreviewFile(null)
+      const tree = await window.elixir.listTree()
+      setWorkspace(tree)
+      showNotice(`Jailed to ${picked.name}`)
+    } catch (err: unknown) {
+      setWsError(err instanceof Error ? err.message : 'Failed to open workspace folder.')
+    } finally {
+      setWsLoading(false)
+    }
+  }, [showNotice])
+
+  const handleToggleSelect = useCallback((relPath: string) => {
+    setSelectedPaths((prev) => {
+      const next = new Set(prev)
+      if (next.has(relPath)) next.delete(relPath)
+      else next.add(relPath)
+      return next
+    })
+  }, [])
+
+  const handleCopyContext = useCallback(async () => {
+    const paths = Array.from(selectedPaths)
+    if (paths.length === 0) return
+    try {
+      const bundle = await window.elixir.buildContext(paths)
+      await navigator.clipboard.writeText(bundle.markdown)
+      const skipMsg =
+        bundle.skippedFiles.length > 0 ? ` (${bundle.skippedFiles.length} skipped)` : ''
+      showNotice(`Copied ${bundle.includedFiles.length} files (~${bundle.totalTokens} tok)${skipMsg}`)
+    } catch (err: unknown) {
+      setWsError(err instanceof Error ? err.message : 'Failed to build context bundle.')
+    }
+  }, [selectedPaths, showNotice])
+
+  const handlePreviewFile = useCallback(async (relPath: string) => {
+    setWsError(null)
+    try {
+      const file = await window.elixir.readFile(relPath)
+      setPreviewFile(file)
+    } catch (err: unknown) {
+      setWsError(err instanceof Error ? err.message : `Cannot preview ${relPath}`)
+    }
+  }, [])
+
   return (
     <div className="flex h-full w-full flex-col bg-forge-bg text-slate-200">
       {/* Top Header Bar */}
@@ -52,6 +131,11 @@ export default function App() {
           <span className="rounded bg-forge-elevated px-1.5 py-0.5 text-[10px] font-medium text-slate-400 ring-1 ring-forge-border">
             v{appInfo?.version ?? '0.1.0'}
           </span>
+          {statusNotice && (
+            <span className="ml-2 rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300 ring-1 ring-emerald-400/25">
+              {statusNotice}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -82,38 +166,19 @@ export default function App() {
 
       {/* 3-Pane Workspace */}
       <div className="flex min-h-0 flex-1">
-        {/* Left Panel: Workspace & Memory */}
-        <aside className="flex w-64 shrink-0 flex-col border-r border-forge-border bg-forge-panel">
-          <div className="flex h-9 items-center justify-between border-b border-forge-border px-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-              <FolderTree className="h-3.5 w-3.5" />
-              <span>Workspace</span>
-            </div>
-            <span className="flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
-              <ShieldCheck className="h-3 w-3" />
-              Jail
-            </span>
-          </div>
-
-          <div className="flex flex-1 flex-col items-center justify-center p-5 text-center">
-            <div className="mb-3 rounded-xl border border-dashed border-forge-border bg-forge-bg/60 p-3">
-              <FolderTree className="h-5 w-5 text-slate-500" />
-            </div>
-            <p className="text-xs font-medium text-slate-300">No project open yet</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Chunk 1.2 connects the jailed file tree, path guard, and context picker.
-            </p>
-          </div>
-
-          <div className="border-t border-forge-border p-3">
-            <p className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
-              Shared Memory
-            </p>
-            <p className="mt-1 text-[11px] text-slate-400">
-              Externalized task state &amp; handoff briefs (Phase 3).
-            </p>
-          </div>
-        </aside>
+        {/* Left Panel: Jailed Workspace Tree & Context Picker */}
+        <WorkspacePane
+          workspace={workspace}
+          loading={wsLoading}
+          error={wsError}
+          selectedPaths={selectedPaths}
+          onOpenFolder={() => void handleOpenFolder()}
+          onRefresh={() => void refreshTree()}
+          onToggleSelect={handleToggleSelect}
+          onClearSelection={() => setSelectedPaths(new Set())}
+          onCopyContext={() => handleCopyContext()}
+          onPreviewFile={(rel) => void handlePreviewFile(rel)}
+        />
 
         {/* Center Panel: Multi-Account Web-AI Tabs */}
         <main className="flex min-w-0 flex-1 flex-col bg-forge-bg">
@@ -149,34 +214,64 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <div className="max-w-md rounded-2xl border border-forge-border bg-forge-panel/80 p-6 shadow-xl">
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/25">
-                <Bot className="h-5 w-5" />
-              </div>
-              <h1 className="text-base font-semibold text-slate-100">
-                Chunk 1.1 Shell Ready
-              </h1>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                Electron, React 19, TypeScript, Vite, and Tailwind v4 are wired with strict
-                context isolation. Selected placeholder tab:{' '}
-                <span className="font-medium text-indigo-300">
-                  {PLACEHOLDER_TABS.find((t) => t.id === activeTab)?.label}
-                </span>
-                .
-              </p>
-              <div className="mt-4 grid grid-cols-2 gap-2 text-left text-[11px]">
-                <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
-                  <div className="text-slate-500">Next</div>
-                  <div className="mt-0.5 font-medium text-slate-200">Chunk 1.2 Folder Jail</div>
+          {previewFile ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex h-8 shrink-0 items-center justify-between border-b border-forge-border bg-forge-panel/40 px-3 text-[11px]">
+                <div className="flex min-w-0 items-center gap-2">
+                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+                  <span className="truncate font-mono text-slate-200">{previewFile.relPath}</span>
+                  <span className="rounded bg-forge-elevated px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                    {previewFile.eol.toUpperCase()}
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-500">
+                    ~{previewFile.tokenEstimate} tok
+                  </span>
+                  {previewFile.sensitive && (
+                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] text-amber-300">
+                      Sensitive
+                    </span>
+                  )}
                 </div>
-                <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
-                  <div className="text-slate-500">After</div>
-                  <div className="mt-0.5 font-medium text-slate-200">Chunk 1.3 Staging Diff</div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFile(null)}
+                  className="rounded p-1 text-slate-400 hover:bg-forge-elevated hover:text-slate-100"
+                  title="Close preview"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-slate-300">
+                {previewFile.content}
+              </pre>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+              <div className="max-w-md rounded-2xl border border-forge-border bg-forge-panel/80 p-6 shadow-xl">
+                <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/25">
+                  <Bot className="h-5 w-5" />
+                </div>
+                <h1 className="text-base font-semibold text-slate-100">
+                  Chunk 1.2 Folder Jail Ready
+                </h1>
+                <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                  Click <span className="font-medium text-indigo-300">Open Folder</span> on the left
+                  to load a jailed file tree, check files to copy context, or click any file to
+                  inspect its content and detected line endings.
+                </p>
+                <div className="mt-4 grid grid-cols-2 gap-2 text-left text-[11px]">
+                  <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
+                    <div className="text-slate-500">Next</div>
+                    <div className="mt-0.5 font-medium text-slate-200">Chunk 1.3 Staging Diff</div>
+                  </div>
+                  <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
+                    <div className="text-slate-500">Phase 2</div>
+                    <div className="mt-0.5 font-medium text-slate-200">Live Web-AI Tabs</div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          )}
         </main>
 
         {/* Right Panel: Pre-Change Diff Queue */}
@@ -230,6 +325,9 @@ export default function App() {
             IPC Secure
           </span>
           <span>Mode: Free-Tier First</span>
+          {workspace && (
+            <span className="text-slate-500">Root: {workspace.rootName}</span>
+          )}
         </div>
         <div className="flex items-center gap-3 font-mono">
           <span>

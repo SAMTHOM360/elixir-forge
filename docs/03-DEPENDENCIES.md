@@ -4,7 +4,7 @@
 
 | Producer Section | Shared Contract / Export | Consumed By | If Changed, Also Update / Re-test |
 |---|---|---|---|
-| `02-workspace-jail` | `normalizeRelPath()`, `assertInsideJail()`, `readTextPreserveEol()`, File Tree IPC | `03-staging-diff`, `04-web-tab-bridge`, `05-memory-handoff`, `06-api-router`, `07-terminal-safety` | Re-run jail-escape & Windows `\` path tests; verify LF/CRLF preservation |
+| `02-workspace-jail` | `normalizeRelPath()`, `isPathInsideRoot()`, `assertInsideJail()`, `readTextPreserveEol()`, `eol.ts`, `workspace:*` IPC (`pickFolder`, `listTree`, `readFile`, `buildContext`) | `01-shell-ui` (`WorkspacePane`), `03-staging-diff`, `04-web-tab-bridge`, `05-memory-handoff`, `06-api-router`, `07-terminal-safety` | Re-run `npm test` (jail-escape & Win32 `\` path tests); verify LF/CRLF preservation |
 | `03-staging-diff` | `PendingEdit`, `StagingQueue` IPC, `Checkpoint` store | `01-shell-ui` (Monaco Diff pane), `04-web-tab-bridge`, `05-memory-handoff`, `06-api-router` | Update edit parser in `04`, tool executor in `06`, and diff badge counts in `01` |
 | `04-web-tab-bridge` | `SiteAdapter` schema (`adapters/*.json`), `TabState`, `BlockParser` | `01-shell-ui` (tab bar & adapter editor), `05-memory-handoff` (limit alert + brief inject) | Validate all `adapters/*.json` files + update parser unit tests |
 | `05-memory-handoff` | `TaskState`, `HandoffBrief`, `MemoryStore` interface | `01-shell-ui` (memory & handoff bar), `04-web-tab-bridge`, `06-api-router` | Keep storage behind `MemoryStore` interface so JSON -> SQLite swap stays trivial |

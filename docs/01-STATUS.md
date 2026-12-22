@@ -3,9 +3,9 @@
 - **Project Stage:** Phase 1 — Core IDE & Safety Foundation
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Chunk 1.1 shell visually verified on Ubuntu 22.04 (`npm run dev`, Electron 45.8.2, IPC bridge live). Ready to commit.
-- **Active Task:** Commit Chunk 1.1, then begin Chunk 1.2 (`02-workspace-jail`).
-- **Next Immediate Step:** Implement Chunk 1.2 (`src/core/workspace-jail.ts`, `src/core/eol.ts`, unit tests, jailed folder picker & file tree IPC).
+- **Last Working State:** Chunk 1.2 (`02-workspace-jail`) implemented & verified (`typecheck`, `test` 8/8, `build` all exited 0). Ready for manual GUI test & commit.
+- **Active Task:** Smoke test Chunk 1.2 in `npm run dev` (Open Folder, filter, preview file, Copy Context), then commit and start Chunk 1.3.
+- **Next Immediate Step:** Implement Chunk 1.3 (`03-staging-diff`: `PendingEdit` queue, checkpoints/rollback, unit tests, lazy-loaded Monaco `<DiffEditor />` pane).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -13,7 +13,7 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | # | Section | Status | Phase | Ubuntu 22 | Win 11 | Last AI |
 |---|---|---|---|---|---|---|
 | 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
-| 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[ ]` | P1 | - | - | - |
+| 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[~]` | P1 | Tests+Build OK | - | Gemini |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[ ]` | P1 | - | - | - |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[ ]` | P2 | - | - | - |
 | 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[ ]` | P3 | - | - | - |

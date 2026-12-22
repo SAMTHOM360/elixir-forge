@@ -1,6 +1,9 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { IPC_CHANNELS, type AppInfo } from '@shared/ipc'
+import { registerWorkspaceIpcHandlers } from './ipc/workspace'
+
+let mainWindow: BrowserWindow | null = null
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -22,6 +25,10 @@ function createMainWindow(): BrowserWindow {
 
   win.on('ready-to-show', () => {
     win.show()
+  })
+
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
   })
 
   // Prevent embedded navigation from hijacking the IDE shell
@@ -58,11 +65,12 @@ function registerIpcHandlers(): void {
 
 app.whenReady().then(() => {
   registerIpcHandlers()
-  createMainWindow()
+  registerWorkspaceIpcHandlers(() => mainWindow)
+  mainWindow = createMainWindow()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow()
+      mainWindow = createMainWindow()
     }
   })
 })

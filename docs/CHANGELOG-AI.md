@@ -12,6 +12,17 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): 02 (Chunk 1.2 Workspace & Folder Jail)
+- **Files:** `src/core/eol.ts`, `src/core/workspace-jail.ts`, `src/shared/ipc.ts`, `src/main/ipc/workspace.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/WorkspacePane.tsx`, `src/renderer/src/App.tsx`, `tsconfig.test.json`, `tests/workspace-jail.test.ts`, `package.json`, `docs/*`
+- **Summary:**
+  - Added pure-TS `eol.ts` (`LF`/`CRLF` detection, normalization, apply) and `workspace-jail.ts` (POSIX path normalization, `realpath` symlink-escape guard, Win32 case-insensitive root check, ignore/secret filters, tree builder, binary/size-guarded reader).
+  - Wired main-process-locked `workspace:*` IPC (`pickFolder`, `listTree`, `readFile`, `buildContext`) via typed `window.elixir` bridge.
+  - Built `WorkspacePane` UI (Open Folder, search filter, secret locks, checkboxes, token estimates, Copy Context) and inline file preview with EOL badge.
+  - Added zero-dep cross-OS unit test runner (`tsconfig.test.json` + built-in `node:test`) with 8 tests covering jail escapes, symlinks, Win32 casing, filters, tree truncation, and EOL.
+- **Cross-Deps Impacted:** `src/shared/ipc.ts` (`ElixirApi` expanded with workspace methods) & `02-workspace-jail` contracts -> ready for `03-staging-diff`.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 8/8 in 58ms, `build` passed) | Win 11 [ ] | GUI smoke test [ ] (user to test `npm run dev`)
+- **Next Step:** Smoke test Open Folder / file preview / Copy Context in `npm run dev`, commit Chunk 1.2, then build Chunk 1.3 (`03-staging-diff` + Monaco `<DiffEditor />`).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): 01 (Electron 45 Binary Fix)
 - **Files:** `package.json`, `docs/CHANGELOG-AI.md`
 - **Summary:** Electron 45 removed its built-in `postinstall` downloader and `electron-vite` reads `node_modules/electron/path.txt` directly, causing `Error: Electron uninstall`. Ran `npx install-electron --no` (downloaded Electron 45.8.2 binary + `path.txt`) and added `postinstall`/`electron:install` scripts for automatic setup on fresh Ubuntu 22 & Win 11 clones.
