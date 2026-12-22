@@ -63,6 +63,30 @@ export interface JailFileResult {
   sensitive: boolean
 }
 
+export interface JailSearchMatch {
+  relPath: string
+  line: number
+  text: string
+}
+
+export interface JailSearchResult {
+  matches: JailSearchMatch[]
+  searchedFiles: number
+  truncated: boolean
+}
+
+export interface LineRange {
+  start: number
+  end: number
+}
+
+export interface SlicedContentResult {
+  sliced: string
+  ranges: LineRange[]
+  totalLines: number
+  tokenEstimate: number
+}
+
 export class JailError extends Error {
   constructor(message: string) {
     super(message)
@@ -336,5 +360,163 @@ export async function readTextPreserveEol(
     byteSize: buf.byteLength,
     tokenEstimate: estimateTokens(buf.byteLength),
     sensitive: isSensitiveFile(path.posix.basename(relPath))
+  }
+}
+
+function globToRegExp(glob: string): RegExp {
+  const escaped = glob
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/[.+^${}()|[\]]/g, '\\$&')
+    .replace(/\*\*/g, '<<GLOBSTAR>>')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\?/g, '[^/]')
+    .replace(/<<GLOBSTAR>>/g, '.*')
+  return new RegExp(`(^|/)${escaped}$`, 'i')
+}
+
+/**
+ * Searches UTF-8 non-sensitive files inside the workspace jail using literal
+ * case-insensitive substring matching (safe across Ubuntu 22 & Windows 11).
+ */
+export async function searchInWorkspace(
+  rootDir: string,
+  query: string,
+  options: { include?: string; maxResults?: number; maxLineChars?: number } = {}
+): Promise<JailSearchResult> {
+  const trimmed = query.trim()
+  if (!trimmed) {
+    return { matches: [], searchedFiles: 0, truncated: false }
+  }
+
+  const maxResults = options.maxResults ?? 60
+  const maxLineChars = options.maxLineChars ?? 220
+  const includeRe = options.include ? globToRegExp(options.include) : null
+  const needle = trimmed.toLowerCase()
+
+  const tree = await buildFileTree(rootDir)
+  const files: string[] = []
+
+  function collect(nodes: JailEntry[]): void {
+    for (const node of nodes) {
+      if (node.kind === 'dir' && node.children) {
+        collect(node.children)
+      } else if (node.kind === 'file' && !node.sensitive) {
+        if (!includeRe || includeRe.test(node.relPath)) {
+          files.push(node.relPath)
+        }
+      }
+    }
+  }
+  collect(tree.entries)
+
+  const matches: JailSearchMatch[] = []
+  let searchedFiles = 0
+  let truncated = false
+
+  for (const relPath of files) {
+    if (matches.length >= maxResults) {
+      truncated = true
+      break
+    }
+    let file: JailFileResult
+    try {
+      file = await readTextPreserveEol(rootDir, relPath)
+    } catch {
+      continue // Skip binary or oversized files silently.
+    }
+    searchedFiles += 1
+    const lines = file.content.split(/\r?\n/)
+    for (let idx = 0; idx < lines.length; idx += 1) {
+      const lineText = lines[idx]
+      if (lineText.toLowerCase().includes(needle)) {
+        const cropped =
+          lineText.length > maxLineChars ? `${lineText.slice(0, maxLineChars)}...` : lineText
+        matches.push({
+          relPath,
+          line: idx + 1,
+          text: cropped
+        })
+        if (matches.length >= maxResults) {
+          truncated = true
+          break
+        }
+      }
+    }
+  }
+
+  return { matches, searchedFiles, truncated }
+}
+
+/**
+ * Parses a 1-based line-range string like "1-40, 2600-2648" or "55" into
+ * sorted, non-overlapping clamped ranges within [1, totalLines].
+ */
+export function parseLineRanges(spec: string, totalLines: number): LineRange[] {
+  if (!spec || totalLines <= 0) return []
+  const rawRanges: LineRange[] = []
+
+  for (const token of spec.split(',')) {
+    const part = token.trim()
+    if (!part) continue
+    const match = /^(\d+)(?:\s*[-:]\s*(\d+))?$/.exec(part)
+    if (!match) continue
+    const a = Number.parseInt(match[1], 10)
+    const b = match[2] ? Number.parseInt(match[2], 10) : a
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) continue
+    const start = Math.max(1, Math.min(a, b, totalLines))
+    const end = Math.min(totalLines, Math.max(a, b))
+    if (start <= end) {
+      rawRanges.push({ start, end })
+    }
+  }
+
+  if (rawRanges.length === 0) return []
+  rawRanges.sort((x, y) => x.start - y.start || x.end - y.end)
+
+  const merged: LineRange[] = [rawRanges[0]]
+  for (let i = 1; i < rawRanges.length; i += 1) {
+    const prev = merged[merged.length - 1]
+    const curr = rawRanges[i]
+    if (curr.start <= prev.end + 1) {
+      prev.end = Math.max(prev.end, curr.end)
+    } else {
+      merged.push(curr)
+    }
+  }
+  return merged
+}
+
+/** Slices file content by line-range spec and formats clean line-numbered excerpts. */
+export function sliceContentByLineRanges(content: string, spec: string): SlicedContentResult {
+  const lines = content.split(/\r?\n/)
+  const totalLines = lines.length
+  const ranges = parseLineRanges(spec, totalLines)
+
+  if (ranges.length === 0) {
+    return {
+      sliced: content,
+      ranges: [],
+      totalLines,
+      tokenEstimate: estimateTokens(Buffer.byteLength(content, 'utf8'))
+    }
+  }
+
+  const chunks: string[] = []
+  for (const r of ranges) {
+    const header = `// [lines ${r.start}-${r.end} of ${totalLines}]`
+    const body = lines
+      .slice(r.start - 1, r.end)
+      .map((line, idx) => `${r.start + idx}: ${line}`)
+      .join('\n')
+    chunks.push(`${header}\n${body}`)
+  }
+
+  const sliced = chunks.join('\n\n')
+  return {
+    sliced,
+    ranges,
+    totalLines,
+    tokenEstimate: estimateTokens(Buffer.byteLength(sliced, 'utf8'))
   }
 }

@@ -1,6 +1,6 @@
 # Section 02 — Workspace & Folder Jail
 
-- **Status:** `[~]` In progress (core + IPC + UI + tests passing; pending manual GUI test & search)
+- **Status:** `[~]` In progress (core + IPC + UI + searchInWorkspace + tests passing; recent workspaces list pending)
 - **Phase:** P1
 - **Files Owned:** `src/core/workspace-jail.ts`, `src/core/eol.ts`, `src/main/ipc/workspace.ts`
 - **Depends On:** `src/shared/`
@@ -22,4 +22,4 @@ Provide safe, OS-agnostic project file access strictly jailed inside the user's 
 - Handle case-insensitive Windows paths carefully when comparing roots.
 
 ## Verification
-- `npm test` (8/8 passed on Ubuntu 22.04 in 58ms). Windows 11 run pending.
+- `npm test` (20/20 passed on Ubuntu 22.04, including `searchInWorkspace`). Windows 11 run pending.

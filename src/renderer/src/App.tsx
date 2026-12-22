@@ -3,14 +3,15 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
-  FileCode2,
   Sparkles,
-  Terminal,
-  X
+  Terminal
 } from 'lucide-react'
 import type {
   AppInfo,
+  BridgeCaptureResultDto,
+  BridgeTarget,
   BrowserTabDto,
+  CdpTargetDto,
   CheckpointSummaryDto,
   CreateCustomAdapterInputDto,
   PendingEditDto,
@@ -18,6 +19,14 @@ import type {
   WorkspaceFileResult,
   WorkspaceTreeResult
 } from '@shared/ipc'
+import BridgeComposer from './components/BridgeComposer'
+import CdpAttachModal from './components/CdpAttachModal'
+import FilePreviewPane, {
+  formatRangeToken,
+  mergeLineRange,
+  removeLineRangeToken,
+  type NumericLineRange
+} from './components/FilePreviewPane'
 import NewTabModal from './components/NewTabModal'
 import StagingPane from './components/StagingPane'
 import WebTabsViewport, { WebTabStrip } from './components/WebTabsPane'
@@ -32,8 +41,11 @@ export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceTreeResult | null>(null)
   const [wsLoading, setWsLoading] = useState<boolean>(false)
   const [wsError, setWsError] = useState<string | null>(null)
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set())
+  const [selectedRanges, setSelectedRanges] = useState<Map<string, string>>(() => new Map())
   const [previewFile, setPreviewFile] = useState<WorkspaceFileResult | null>(null)
+  const [previewScrollTarget, setPreviewScrollTarget] = useState<{ line: number; nonce: number } | null>(
+    null
+  )
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
   const [pendingEdits, setPendingEdits] = useState<PendingEditDto[]>([])
@@ -48,6 +60,15 @@ export default function App() {
   const [newTabModalOpen, setNewTabModalOpen] = useState<boolean>(false)
   const [tabModalBusy, setTabModalBusy] = useState<boolean>(false)
   const [tabModalError, setTabModalError] = useState<string | null>(null)
+
+  const [cdpModalOpen, setCdpModalOpen] = useState<boolean>(false)
+  const [cdpTarget, setCdpTarget] = useState<{ wsUrl: string; title: string; adapterId: string } | null>(
+    null
+  )
+  const [bridgeBusy, setBridgeBusy] = useState<boolean>(false)
+  const [limitWarning, setLimitWarning] = useState<string | null>(null)
+  const [followUpMarkdown, setFollowUpMarkdown] = useState<string>('')
+  const [bridgeErrors, setBridgeErrors] = useState<string[]>([])
 
   useEffect(() => {
     let mounted = true
@@ -82,7 +103,7 @@ export default function App() {
     setStatusNotice(msg)
     setTimeout(() => {
       setStatusNotice((curr) => (curr === msg ? null : curr))
-    }, 3000)
+    }, 3200)
   }, [])
 
   const refreshStagingAndCheckpoints = useCallback(async () => {
@@ -120,7 +141,7 @@ export default function App() {
     try {
       const picked = await window.elixir.pickFolder()
       if (!picked) return
-      setSelectedPaths(new Set())
+      setSelectedRanges(new Map())
       setPreviewFile(null)
       setActiveEditId(null)
       const tree = await window.elixir.listTree()
@@ -135,34 +156,89 @@ export default function App() {
   }, [refreshStagingAndCheckpoints, showNotice])
 
   const handleToggleSelect = useCallback((relPath: string) => {
-    setSelectedPaths((prev) => {
-      const next = new Set(prev)
+    setSelectedRanges((prev) => {
+      const next = new Map(prev)
       if (next.has(relPath)) next.delete(relPath)
-      else next.add(relPath)
+      else next.set(relPath, '')
       return next
     })
   }, [])
 
+  const handleAddLineRange = useCallback(
+    (relPath: string, range: NumericLineRange) => {
+      setSelectedRanges((prev) => {
+        const next = new Map(prev)
+        next.set(relPath, mergeLineRange(next.get(relPath), range))
+        return next
+      })
+      showNotice(`Added ${relPath.split('/').pop() || relPath} L${formatRangeToken(range)} to context`)
+    },
+    [showNotice]
+  )
+
+  const handleAddFullFile = useCallback(
+    (relPath: string) => {
+      setSelectedRanges((prev) => {
+        const next = new Map(prev)
+        next.set(relPath, '')
+        return next
+      })
+      showNotice(`Added full file ${relPath.split('/').pop() || relPath} to context`)
+    },
+    [showNotice]
+  )
+
+  const handleRemoveRangeToken = useCallback((relPath: string, token: string) => {
+    setSelectedRanges((prev) => {
+      const curr = prev.get(relPath)
+      if (curr === undefined) return prev
+      const updated = removeLineRangeToken(curr, token)
+      const next = new Map(prev)
+      if (!updated) next.delete(relPath)
+      else next.set(relPath, updated)
+      return next
+    })
+  }, [])
+
+  const handleRemoveFileFromContext = useCallback(
+    (relPath: string) => {
+      setSelectedRanges((prev) => {
+        if (!prev.has(relPath)) return prev
+        const next = new Map(prev)
+        next.delete(relPath)
+        return next
+      })
+      showNotice(`Removed ${relPath.split('/').pop() || relPath} from context`)
+    },
+    [showNotice]
+  )
+
   const handleCopyContext = useCallback(async () => {
-    const paths = Array.from(selectedPaths)
-    if (paths.length === 0) return
+    if (selectedRanges.size === 0) return
+    const items = Array.from(selectedRanges.entries()).map(([relPath, lineRange]) => ({
+      relPath,
+      lineRange: lineRange.trim() || undefined
+    }))
     try {
-      const bundle = await window.elixir.buildContext(paths)
+      const bundle = await window.elixir.buildContext(items)
       await navigator.clipboard.writeText(bundle.markdown)
       const skipMsg =
         bundle.skippedFiles.length > 0 ? ` (${bundle.skippedFiles.length} skipped)` : ''
-      showNotice(`Copied ${bundle.includedFiles.length} files (~${bundle.totalTokens} tok)${skipMsg}`)
+      showNotice(`Copied ${bundle.includedFiles.length} item(s) (~${bundle.totalTokens} tok)${skipMsg}`)
     } catch (err: unknown) {
       setWsError(err instanceof Error ? err.message : 'Failed to build context bundle.')
     }
-  }, [selectedPaths, showNotice])
+  }, [selectedRanges, showNotice])
 
-  const handlePreviewFile = useCallback(async (relPath: string) => {
+  const handlePreviewFile = useCallback(async (relPath: string, jumpToLine?: number) => {
     setWsError(null)
     try {
       const file = await window.elixir.readFile(relPath)
       setActiveEditId(null)
       setPreviewFile(file)
+      setPreviewScrollTarget(
+        jumpToLine ? { line: jumpToLine, nonce: Date.now() } : null
+      )
     } catch (err: unknown) {
       setWsError(err instanceof Error ? err.message : `Cannot preview ${relPath}`)
     }
@@ -273,6 +349,7 @@ export default function App() {
   const handleSelectTab = useCallback(async (tabId: string) => {
     setActiveEditId(null)
     setPreviewFile(null)
+    setCdpTarget(null)
     const snap = await window.elixir.activateTab(tabId)
     setTabs(snap.tabs)
     setActiveTabId(snap.activeTabId)
@@ -301,6 +378,7 @@ export default function App() {
       try {
         setActiveEditId(null)
         setPreviewFile(null)
+        setCdpTarget(null)
         const snap = await window.elixir.createTab({ adapterId, label })
         setTabs(snap.tabs)
         setActiveTabId(snap.activeTabId)
@@ -324,6 +402,7 @@ export default function App() {
         setAdapters(adRes.adapters)
         setActiveEditId(null)
         setPreviewFile(null)
+        setCdpTarget(null)
         const snap = await window.elixir.createTab({ adapterId: saved.id, label })
         setTabs(snap.tabs)
         setActiveTabId(snap.activeTabId)
@@ -338,8 +417,138 @@ export default function App() {
     [showNotice]
   )
 
+  const getActiveBridgeTarget = useCallback((): BridgeTarget | null => {
+    if (cdpTarget) {
+      return {
+        kind: 'cdp',
+        wsUrl: cdpTarget.wsUrl,
+        adapterId: cdpTarget.adapterId,
+        label: cdpTarget.title
+      }
+    }
+    if (activeTabId) {
+      return { kind: 'tab', tabId: activeTabId }
+    }
+    return null
+  }, [activeTabId, cdpTarget])
+
+  const applyBridgeCaptureResult = useCallback(
+    async (res: BridgeCaptureResultDto) => {
+      setLimitWarning(res.limitWarning)
+      setFollowUpMarkdown(res.followUpMarkdown)
+      setBridgeErrors(res.errors)
+      if (res.stagedPaths.length > 0) {
+        await refreshStagingAndCheckpoints()
+        showNotice(`Staged ${res.stagedPaths.length} edit(s) into Staging Diff`)
+      } else if (res.readCount > 0 || res.searchCount > 0) {
+        showNotice(`Executed ${res.readCount} read(s), ${res.searchCount} search(es)`)
+      } else if (res.errors.length === 0) {
+        showNotice(
+          res.isGenerating
+            ? 'AI still generating — try Capture again in a moment'
+            : 'No elixir-* blocks found in current response'
+        )
+      }
+    },
+    [refreshStagingAndCheckpoints, showNotice]
+  )
+
+  const handleSendPrompt = useCallback(
+    async (opts: {
+      promptText: string
+      includeContext: boolean
+      includeInstructions: boolean
+      autoSend: boolean
+    }): Promise<boolean> => {
+      const target = getActiveBridgeTarget()
+      if (!target) return false
+      setBridgeBusy(true)
+      setBridgeErrors([])
+      try {
+        const contextItems = opts.includeContext
+          ? Array.from(selectedRanges.entries()).map(([relPath, lineRange]) => ({
+              relPath,
+              lineRange: lineRange.trim() || undefined
+            }))
+          : []
+        const res = await window.elixir.sendPromptToTarget({
+          target,
+          promptText: opts.promptText,
+          contextItems,
+          includeInstructions: opts.includeInstructions,
+          autoSend: opts.autoSend
+        })
+        if (!res.ok) {
+          setBridgeErrors([res.reason || 'Failed to inject prompt into page.'])
+          return false
+        }
+        showNotice(res.sent ? `Sent ${res.charCount} chars to AI` : `Injected ${res.charCount} chars`)
+        if (res.reason) setBridgeErrors([res.reason])
+        return true
+      } catch (err: unknown) {
+        setBridgeErrors([err instanceof Error ? err.message : 'Prompt injection failed.'])
+        return false
+      } finally {
+        setBridgeBusy(false)
+      }
+    },
+    [getActiveBridgeTarget, selectedRanges, showNotice]
+  )
+
+  const handleCaptureAndStage = useCallback(async () => {
+    const target = getActiveBridgeTarget()
+    if (!target) return
+    setBridgeBusy(true)
+    setBridgeErrors([])
+    try {
+      const res = await window.elixir.captureFromTarget(target)
+      await applyBridgeCaptureResult(res)
+    } catch (err: unknown) {
+      setBridgeErrors([err instanceof Error ? err.message : 'Capture failed.'])
+    } finally {
+      setBridgeBusy(false)
+    }
+  }, [applyBridgeCaptureResult, getActiveBridgeTarget])
+
+  const handlePasteAndStage = useCallback(async () => {
+    setBridgeBusy(true)
+    setBridgeErrors([])
+    try {
+      const clip = await navigator.clipboard.readText()
+      if (!clip.trim()) {
+        setBridgeErrors(['Clipboard is empty.'])
+        return
+      }
+      const res = await window.elixir.parseTextAndStage(clip, 'clipboard')
+      await applyBridgeCaptureResult(res)
+    } catch (err: unknown) {
+      setBridgeErrors([err instanceof Error ? err.message : 'Failed to parse clipboard.'])
+    } finally {
+      setBridgeBusy(false)
+    }
+  }, [applyBridgeCaptureResult])
+
+  const handleSendFollowUp = useCallback(
+    async (markdown: string, autoSend: boolean) => {
+      const ok = await handleSendPrompt({
+        promptText: `Here are the requested workspace results:\n\n${markdown}`,
+        includeContext: false,
+        includeInstructions: false,
+        autoSend
+      })
+      if (ok) setFollowUpMarkdown('')
+    },
+    [handleSendPrompt]
+  )
+
   const activeEdit = activeEditId ? pendingEdits.find((e) => e.id === activeEditId) ?? null : null
-  const showingOverlay = Boolean(activeEdit || previewFile || newTabModalOpen)
+  const showingOverlay = Boolean(activeEdit || previewFile || newTabModalOpen || cdpModalOpen)
+  const activeTabObj = activeTabId ? tabs.find((t) => t.id === activeTabId) ?? null : null
+  const activeTargetLabel = cdpTarget
+    ? `CDP: ${cdpTarget.title.slice(0, 26)}`
+    : activeTabObj
+      ? `Tab: ${activeTabObj.label}`
+      : null
 
   return (
     <div className="flex h-full w-full flex-col bg-forge-bg text-slate-200">
@@ -392,13 +601,14 @@ export default function App() {
           workspace={workspace}
           loading={wsLoading}
           error={wsError}
-          selectedPaths={selectedPaths}
+          selectedRanges={selectedRanges}
           onOpenFolder={() => void handleOpenFolder()}
           onRefresh={() => void refreshTree()}
           onToggleSelect={handleToggleSelect}
-          onClearSelection={() => setSelectedPaths(new Set())}
+          onRemoveRangeToken={handleRemoveRangeToken}
+          onClearSelection={() => setSelectedRanges(new Map())}
           onCopyContext={() => handleCopyContext()}
-          onPreviewFile={(rel) => void handlePreviewFile(rel)}
+          onPreviewFile={(rel, line) => void handlePreviewFile(rel, line)}
         />
 
         {/* Center Panel: Live Isolated Web-AI Tabs / Monaco Diff / Preview */}
@@ -433,52 +643,53 @@ export default function App() {
               />
             </Suspense>
           ) : previewFile ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex h-8 shrink-0 items-center justify-between border-b border-forge-border bg-forge-panel/40 px-3 text-[11px]">
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
-                  <span className="truncate font-mono text-slate-200">{previewFile.relPath}</span>
-                  <span className="rounded bg-forge-elevated px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
-                    {previewFile.eol.toUpperCase()}
-                  </span>
-                  <span className="font-mono text-[10px] text-slate-500">
-                    ~{previewFile.tokenEstimate} tok
-                  </span>
-                  {previewFile.sensitive && (
-                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] text-amber-300">
-                      Sensitive
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFile(null)}
-                  className="rounded p-1 text-slate-400 hover:bg-forge-elevated hover:text-slate-100"
-                  title="Close preview"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-slate-300">
-                {previewFile.content}
-              </pre>
-            </div>
-          ) : (
-            <WebTabsViewport
-              tabs={tabs}
-              activeTabId={activeTabId}
-              showWebViewport={!showingOverlay}
-              onSelectTab={(id) => void handleSelectTab(id)}
-              onHibernateTab={(id) => void handleHibernateTab(id)}
-              onOpenNewTabModal={() => {
-                setTabModalError(null)
-                setNewTabModalOpen(true)
-              }}
-              onReload={(id) => void window.elixir.reloadTab(id)}
-              onBack={(id) => void window.elixir.navBackTab(id)}
-              onForward={(id) => void window.elixir.navForwardTab(id)}
-              onOpenExternal={(id) => void window.elixir.openTabExternal(id)}
+            <FilePreviewPane
+              file={previewFile}
+              activeRangeSpec={selectedRanges.get(previewFile.relPath)}
+              isInContext={selectedRanges.has(previewFile.relPath)}
+              scrollToLine={previewScrollTarget}
+              onAddLineRange={handleAddLineRange}
+              onAddFullFile={handleAddFullFile}
+              onRemoveFromContext={handleRemoveFileFromContext}
+              onClose={() => setPreviewFile(null)}
             />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <WebTabsViewport
+                tabs={tabs}
+                activeTabId={activeTabId}
+                showWebViewport={!showingOverlay}
+                onSelectTab={(id) => void handleSelectTab(id)}
+                onHibernateTab={(id) => void handleHibernateTab(id)}
+                onOpenNewTabModal={() => {
+                  setTabModalError(null)
+                  setNewTabModalOpen(true)
+                }}
+                onReload={(id) => void window.elixir.reloadTab(id)}
+                onBack={(id) => void window.elixir.navBackTab(id)}
+                onForward={(id) => void window.elixir.navForwardTab(id)}
+                onOpenExternal={(id) => void window.elixir.openTabExternal(id)}
+                onOpenCdpModal={() => setCdpModalOpen(true)}
+              />
+              <BridgeComposer
+                activeTargetLabel={activeTargetLabel}
+                isCdpTarget={Boolean(cdpTarget)}
+                selectedFileCount={selectedRanges.size}
+                busy={bridgeBusy}
+                limitWarning={limitWarning}
+                followUpMarkdown={followUpMarkdown}
+                bridgeErrors={bridgeErrors}
+                onSendPrompt={handleSendPrompt}
+                onCaptureAndStage={handleCaptureAndStage}
+                onPasteAndStage={handlePasteAndStage}
+                onSendFollowUp={handleSendFollowUp}
+                onOpenCdpModal={() => setCdpModalOpen(true)}
+                onDismissAlerts={() => {
+                  setLimitWarning(null)
+                  setBridgeErrors([])
+                }}
+              />
+            </div>
           )}
         </main>
 
@@ -543,6 +754,22 @@ export default function App() {
           onCreateTab={handleCreateTab}
           onCreateCustomSite={handleCreateCustomSite}
           onClose={() => setNewTabModalOpen(false)}
+        />
+      )}
+
+      {cdpModalOpen && (
+        <CdpAttachModal
+          adapters={adapters}
+          attachedTarget={cdpTarget}
+          onAttach={(target: CdpTargetDto, adapterId: string) => {
+            setCdpTarget({ wsUrl: target.webSocketDebuggerUrl, title: target.title, adapterId })
+            showNotice(`Attached Chrome CDP: ${target.title}`)
+          }}
+          onDetach={() => {
+            setCdpTarget(null)
+            showNotice('Detached Chrome CDP')
+          }}
+          onClose={() => setCdpModalOpen(false)}
         />
       )}
     </div>

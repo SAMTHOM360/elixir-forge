@@ -51,6 +51,50 @@ function parseAttributes(rawAttrs: string): Record<string, string> {
   return attrs
 }
 
+function extractBodyHeaders(
+  body: string,
+  requireSeparatorForContent: boolean
+): { headers: Record<string, string>; content: string } {
+  const lines = body.split('\n')
+  const headers: Record<string, string> = {}
+  let idx = 0
+  let sawHeader = false
+
+  while (idx < lines.length) {
+    const line = lines[idx]
+    const trimmed = line.trim()
+    if (!trimmed) {
+      if (sawHeader) {
+        idx += 1
+        continue
+      }
+      break
+    }
+    const kv = /^(path|kind|summary)\s*:\s*(.+)$/i.exec(trimmed)
+    if (kv) {
+      headers[kv[1].toLowerCase()] = kv[2].trim()
+      sawHeader = true
+      idx += 1
+      continue
+    }
+    if (sawHeader && trimmed === '---') {
+      idx += 1
+      break
+    }
+    break
+  }
+
+  if (!sawHeader) {
+    return { headers: {}, content: body }
+  }
+  if (requireSeparatorForContent && lines[idx - 1]?.trim() !== '---') {
+    // Only consume leading metadata if we didn't accidentally stop mid-code; if headers existed
+    // without '---', content starts at idx.
+    return { headers, content: lines.slice(idx).join('\n') }
+  }
+  return { headers, content: lines.slice(idx).join('\n') }
+}
+
 function parsePatchHunks(body: string): PatchHunk[] {
   const hunks: PatchHunk[] = []
   const hunkRe = /<{5,9}\s*SEARCH\r?\n([\s\S]*?)\r?\n={5,9}\r?\n([\s\S]*?)\r?\n>{5,9}\s*REPLACE/g
@@ -151,41 +195,45 @@ export function parseElixirBlocks(responseText: string): ParseBlocksResult {
       }
 
       if (tag === 'elixir-write') {
-        if (!attrs.path) {
-          errors.push('elixir-write block missing required path="..." attribute.')
+        const { headers, content: bodyContent } = extractBodyHeaders(body, true)
+        const rawPath = attrs.path || headers.path
+        if (!rawPath) {
+          errors.push('elixir-write block missing required path.')
           continue
         }
-        const relPath = normalizeRelPath(attrs.path)
+        const relPath = normalizeRelPath(rawPath)
         if (!relPath) {
           errors.push('elixir-write block path cannot target workspace root.')
           continue
         }
-        const rawKind = (attrs.kind ?? 'modify').toLowerCase()
+        const rawKind = (attrs.kind || headers.kind || 'modify').toLowerCase()
         if (rawKind !== 'create' && rawKind !== 'modify' && rawKind !== 'delete') {
-          errors.push(`Invalid kind="${attrs.kind}" in elixir-write for "${relPath}".`)
+          errors.push(`Invalid kind="${rawKind}" in elixir-write for "${relPath}".`)
           continue
         }
         commands.push({
           type: 'write',
           relPath,
           kind: rawKind,
-          content: rawKind === 'delete' ? '' : body,
-          summary: attrs.summary
+          content: rawKind === 'delete' ? '' : bodyContent,
+          summary: attrs.summary || headers.summary
         })
         continue
       }
 
       if (tag === 'elixir-patch') {
-        if (!attrs.path) {
-          errors.push('elixir-patch block missing required path="..." attribute.')
+        const { headers, content: patchBody } = extractBodyHeaders(body, false)
+        const rawPath = attrs.path || headers.path
+        if (!rawPath) {
+          errors.push('elixir-patch block missing required path.')
           continue
         }
-        const relPath = normalizeRelPath(attrs.path)
+        const relPath = normalizeRelPath(rawPath)
         if (!relPath) {
           errors.push('elixir-patch block path cannot target workspace root.')
           continue
         }
-        const hunks = parsePatchHunks(body)
+        const hunks = parsePatchHunks(patchBody)
         if (hunks.length === 0) {
           errors.push(`elixir-patch for "${relPath}" contained no valid SEARCH/REPLACE hunks.`)
           continue
@@ -194,7 +242,7 @@ export function parseElixirBlocks(responseText: string): ParseBlocksResult {
           type: 'patch',
           relPath,
           hunks,
-          summary: attrs.summary
+          summary: attrs.summary || headers.summary
         })
       }
     } catch (err: unknown) {
@@ -300,7 +348,9 @@ export function buildElixirPromptInstructions(): string {
     '```',
     '',
     '3) Patch an existing file (preferred for edits — saves tokens):',
-    '```elixir-patch path="src/path/to/file.ts" summary="short reason"',
+    '```elixir-patch',
+    'path: src/path/to/file.ts',
+    'summary: short reason',
     '<<<<<<< SEARCH',
     'exact existing lines',
     '=======',
@@ -309,8 +359,12 @@ export function buildElixirPromptInstructions(): string {
     '```',
     '',
     '4) Create, overwrite, or delete a file:',
-    '```elixir-write path="src/path/to/file.ts" kind="create" summary="short reason"',
-    'full file content (omit for kind="delete")',
+    '```elixir-write',
+    'path: src/path/to/file.ts',
+    'kind: create',
+    'summary: short reason',
+    '---',
+    'full file content (omit for kind: delete)',
     '```',
     '',
     'Rules: Always use workspace-relative paths with "/". Never omit lines inside SEARCH. Proposed edits go to Staging Diff for user review.'

@@ -12,6 +12,19 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): 02, 04 (Chunk 2.3 Prompt/Capture Bridge + Real Chrome CDP)
+- **Files:** `adapters/claude.json`, `src/core/workspace-jail.ts`, `src/core/block-parser.ts`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/main/ipc/workspace.ts`, `src/main/ipc/staging.ts`, `src/main/ipc/tabs.ts`, `src/main/tabs/tab-manager.ts`, `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/bridge-runner.ts`, `src/preload/index.ts`, `src/renderer/src/components/BridgeComposer.tsx`, `src/renderer/src/components/CdpAttachModal.tsx`, `src/renderer/src/components/FilePreviewPane.tsx`, `src/renderer/src/components/WorkspacePane.tsx`, `src/renderer/src/components/WebTabsPane.tsx`, `src/renderer/src/App.tsx`, `tests/dom-scripts.test.ts`, `tests/workspace-jail.test.ts`, `docs/*`
+- **Summary:**
+  - Added `searchInWorkspace()` inside `workspace-jail.ts` and body-header metadata parsing (`path:`/`kind:`/`summary:`) in `block-parser.ts` so web markdown renderers stripping fence attributes never lose edit targets.
+  - Built serialized TypeScript browser scripts (`dom-scripts.ts`) to inject prompts into `<textarea>`/`contenteditable` and reconstruct fenced `elixir-*` blocks from rendered `<pre><code>` DOM nodes.
+  - Built zero-dep `cdp-bridge.ts` (Node 22 native `fetch` + `WebSocket`) + `CdpAttachModal` to launch/attach real Google Chrome on port `9222` (solves Google's AI Studio embedded sign-in block).
+  - Wired `BridgeRunner` + `BridgeComposer` (Send/Inject with checked files & block rules, Capture & Stage into Monaco Diff, Send Follow-Up for `read`/`search`, Paste Clipboard fallback, rate-limit alert banner).
+  - Replaced manual from–to line inputs with VS Code-style right-click selection context menu (`FilePreviewPane.tsx`), removable multi-slice chips in `WorkspacePane.tsx`, range merging + `Workspace root:` header in `workspace.ts`/`bridge-runner.ts`.
+  - Fixed prompt-example capture leak: `findLastByPriority()` in `dom-scripts.ts`, updated `adapters/claude.json` `responseContainer`, and `isInstructionExampleCommand()` guard in `bridge-runner.ts`.
+- **Cross-Deps Impacted:** `02-workspace-jail` (`searchInWorkspace`, `sliceContentByLineRanges`), `03-staging-diff` (`getSharedStagingQueue`), `04-web-tab-bridge` (`cdp:*`, `bridge:*` IPC, `adapters/claude.json`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 21/21, `build` passed) | Win 11 [ ] | GUI smoke test [~] (Claude flow tested; known Chunk 2.3 bugs tracked for follow-up)
+- **Next Step:** Fix remaining Chunk 2.3 bugs and release patches before starting Phase 3 Chunk 3.1 (`05-memory-handoff`).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): 04 (Chunk 2.2 Live Multi-Account WebContentsView Tabs)
 - **Files:** `src/shared/ipc.ts`, `src/main/tabs/tab-manager.ts`, `src/main/ipc/tabs.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/WebTabsPane.tsx`, `src/renderer/src/components/NewTabModal.tsx`, `src/renderer/src/App.tsx`, `docs/*`
 - **Summary:**

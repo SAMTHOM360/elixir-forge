@@ -23,7 +23,12 @@ export const IPC_CHANNELS = {
   TABS_NAV_FORWARD: 'tabs:nav-forward',
   TABS_SET_VIEWPORT: 'tabs:set-viewport',
   TABS_OPEN_EXTERNAL: 'tabs:open-external',
-  TABS_STATE_CHANGED: 'tabs:state-changed'
+  TABS_STATE_CHANGED: 'tabs:state-changed',
+  CDP_LAUNCH_CHROME: 'cdp:launch-chrome',
+  CDP_LIST_TARGETS: 'cdp:list-targets',
+  BRIDGE_SEND_PROMPT: 'bridge:send-prompt',
+  BRIDGE_CAPTURE_STAGE: 'bridge:capture-stage',
+  BRIDGE_PARSE_TEXT_STAGE: 'bridge:parse-text-stage'
 } as const
 
 export interface AppInfo {
@@ -66,6 +71,11 @@ export interface WorkspaceFileResult {
   byteSize: number
   tokenEstimate: number
   sensitive: boolean
+}
+
+export interface ContextFileSpec {
+  relPath: string
+  lineRange?: string
 }
 
 export interface ContextBundleResult {
@@ -185,12 +195,49 @@ export interface TabViewportBoundsDto {
   visible: boolean
 }
 
+export interface CdpTargetDto {
+  id: string
+  title: string
+  url: string
+  webSocketDebuggerUrl: string
+}
+
+export type BridgeTarget =
+  | { kind: 'tab'; tabId: string }
+  | { kind: 'cdp'; wsUrl: string; adapterId: string; label?: string }
+
+export interface BridgeSendInputDto {
+  target: BridgeTarget
+  promptText: string
+  contextRelPaths?: string[]
+  contextItems?: ContextFileSpec[]
+  includeInstructions: boolean
+  autoSend: boolean
+}
+
+export interface BridgeSendResultDto {
+  ok: boolean
+  sent: boolean
+  reason?: string
+  charCount: number
+}
+
+export interface BridgeCaptureResultDto {
+  isGenerating: boolean
+  limitWarning: string | null
+  stagedPaths: string[]
+  readCount: number
+  searchCount: number
+  followUpMarkdown: string
+  errors: string[]
+}
+
 export interface ElixirApi {
   getAppInfo: () => Promise<AppInfo>
   pickFolder: () => Promise<WorkspaceInfo | null>
   listTree: () => Promise<WorkspaceTreeResult>
   readFile: (relPath: string) => Promise<WorkspaceFileResult>
-  buildContext: (relPaths: string[]) => Promise<ContextBundleResult>
+  buildContext: (items: Array<string | ContextFileSpec>) => Promise<ContextBundleResult>
   listStaged: () => Promise<PendingEditDto[]>
   stageEdit: (input: StageEditInput) => Promise<PendingEditDto>
   rejectStaged: (id: string) => Promise<boolean>
@@ -211,4 +258,9 @@ export interface ElixirApi {
   setTabViewport: (bounds: TabViewportBoundsDto) => Promise<void>
   openTabExternal: (tabId: string) => Promise<void>
   onTabsStateChanged: (listener: (snapshot: TabsSnapshotDto) => void) => () => void
+  launchCdpChrome: (initialUrl?: string, port?: number) => Promise<{ executable: string; port: number }>
+  listCdpTargets: (port?: number) => Promise<CdpTargetDto[]>
+  sendPromptToTarget: (input: BridgeSendInputDto) => Promise<BridgeSendResultDto>
+  captureFromTarget: (target: BridgeTarget) => Promise<BridgeCaptureResultDto>
+  parseTextAndStage: (rawText: string, source?: string) => Promise<BridgeCaptureResultDto>
 }

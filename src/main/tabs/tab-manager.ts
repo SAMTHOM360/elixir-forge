@@ -471,6 +471,33 @@ export class TabManager {
     this.syncViewportAttachment()
   }
 
+  async getAdapterById(adapterId: string): Promise<SiteAdapter | undefined> {
+    await this.ensureInitialized()
+    return this.adaptersById.get(adapterId)
+  }
+
+  async getTabDescriptor(tabId: string): Promise<{ label: string; adapter: SiteAdapter }> {
+    await this.ensureInitialized()
+    const entry = this.entries.get(tabId)
+    if (!entry) {
+      throw new Error(`Tab not found: "${tabId}"`) 
+    }
+    return { label: entry.record.label, adapter: entry.adapter }
+  }
+
+  async evaluateInTab<T = unknown>(tabId: string, script: string): Promise<T> {
+    await this.ensureInitialized()
+    const entry = this.entries.get(tabId)
+    if (!entry) {
+      throw new Error(`Tab not found: "${tabId}"`) 
+    }
+    const view = this.ensureViewForEntry(entry)
+    if (view.webContents.isDestroyed()) {
+      throw new Error(`Tab "${entry.record.label}" view is unavailable.`)
+    }
+    return view.webContents.executeJavaScript(script, true) as Promise<T>
+  }
+
   async openExternal(tabId: string): Promise<void> {
     await this.ensureInitialized()
     const entry = this.entries.get(tabId)

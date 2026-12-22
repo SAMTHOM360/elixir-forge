@@ -1,16 +1,26 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
+import path from 'node:path'
 import {
   IPC_CHANNELS,
   type AdaptersListResultDto,
+  type BridgeCaptureResultDto,
+  type BridgeSendInputDto,
+  type BridgeSendResultDto,
+  type BridgeTarget,
+  type CdpTargetDto,
   type CreateCustomAdapterInputDto,
   type CreateTabInputDto,
   type SiteAdapterDto,
   type TabsSnapshotDto,
   type TabViewportBoundsDto
 } from '@shared/ipc'
+import { BridgeRunner } from '../tabs/bridge-runner'
+import { launchSystemChromeForCdp, listCdpTargets } from '../tabs/cdp-bridge'
 import type { TabManager } from '../tabs/tab-manager'
 
 export function registerTabIpcHandlers(tabManager: TabManager): void {
+  const bridge = new BridgeRunner(tabManager)
+
   ipcMain.handle(IPC_CHANNELS.ADAPTERS_LIST, async (): Promise<AdaptersListResultDto> => {
     return tabManager.getAdapters()
   })
@@ -76,4 +86,51 @@ export function registerTabIpcHandlers(tabManager: TabManager): void {
   ipcMain.handle(IPC_CHANNELS.TABS_OPEN_EXTERNAL, async (_event, tabId: string): Promise<void> => {
     await tabManager.openExternal(tabId)
   })
+
+  ipcMain.handle(
+    IPC_CHANNELS.CDP_LAUNCH_CHROME,
+    async (
+      _event,
+      initialUrl = 'https://aistudio.google.com/',
+      port = 9222
+    ): Promise<{ executable: string; port: number }> => {
+      const profileDir = path.join(app.getPath('userData'), 'chrome-cdp-profile')
+      const { executable } = await launchSystemChromeForCdp(port, profileDir, initialUrl)
+      return { executable, port }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.CDP_LIST_TARGETS,
+    async (_event, port = 9222): Promise<CdpTargetDto[]> => {
+      const list = await listCdpTargets(port)
+      return list.map((t) => ({
+        id: t.id,
+        title: t.title,
+        url: t.url,
+        webSocketDebuggerUrl: t.webSocketDebuggerUrl
+      }))
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.BRIDGE_SEND_PROMPT,
+    async (_event, input: BridgeSendInputDto): Promise<BridgeSendResultDto> => {
+      return bridge.sendPrompt(input)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.BRIDGE_CAPTURE_STAGE,
+    async (_event, target: BridgeTarget): Promise<BridgeCaptureResultDto> => {
+      return bridge.captureAndStage(target)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.BRIDGE_PARSE_TEXT_STAGE,
+    async (_event, rawText: string, source?: string): Promise<BridgeCaptureResultDto> => {
+      return bridge.processTextIntoWorkspace(rawText, source)
+    }
+  )
 }

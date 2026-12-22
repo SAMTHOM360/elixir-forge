@@ -11,8 +11,10 @@ import {
   isSensitiveFile,
   JailError,
   normalizeRelPath,
+  parseLineRanges,
   readTextPreserveEol,
-  shouldIgnoreEntry
+  shouldIgnoreEntry,
+  sliceContentByLineRanges
 } from '../src/core/workspace-jail'
 
 describe('eol helpers', () => {
@@ -144,5 +146,22 @@ describe('filesystem jail operations', () => {
     } finally {
       await rm(base, { recursive: true, force: true })
     }
+  })
+})
+
+describe('line-range context slicing', () => {
+  it('merges overlapping ranges, clamps bounds, and preserves original 1-based line numbers', () => {
+    assert.deepEqual(parseLineRanges('2-4, 3-6, 99', 10), [
+      { start: 2, end: 6 },
+      { start: 10, end: 10 }
+    ])
+
+    const content = ['a', 'b', 'c', 'd', 'e'].join('\n')
+    const sliced = sliceContentByLineRanges(content, '2-3, 5')
+    assert.equal(sliced.totalLines, 5)
+    assert.equal(
+      sliced.sliced,
+      '// [lines 2-3 of 5]\n2: b\n3: c\n\n// [lines 5-5 of 5]\n5: e'
+    )
   })
 })

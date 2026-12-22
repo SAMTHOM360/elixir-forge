@@ -18,6 +18,10 @@ export function clearStagingForWorkspaceSwitch(): void {
   queue.clear()
 }
 
+export function getSharedStagingQueue(): StagingQueue {
+  return queue
+}
+
 function requireRoot(): string {
   const root = getActiveWorkspaceRoot()
   if (!root) {

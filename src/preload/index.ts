@@ -4,8 +4,14 @@ import {
   type AcceptEditsResultDto,
   type AdaptersListResultDto,
   type AppInfo,
+  type BridgeCaptureResultDto,
+  type BridgeSendInputDto,
+  type BridgeSendResultDto,
+  type BridgeTarget,
+  type CdpTargetDto,
   type CheckpointSummaryDto,
   type ContextBundleResult,
+  type ContextFileSpec,
   type CreateCustomAdapterInputDto,
   type CreateTabInputDto,
   type ElixirApi,
@@ -28,8 +34,8 @@ const api: ElixirApi = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_LIST_TREE),
   readFile: (relPath: string): Promise<WorkspaceFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_READ_FILE, relPath),
-  buildContext: (relPaths: string[]): Promise<ContextBundleResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_BUILD_CONTEXT, relPaths),
+  buildContext: (items: Array<string | ContextFileSpec>): Promise<ContextBundleResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_BUILD_CONTEXT, items),
   listStaged: (): Promise<PendingEditDto[]> => ipcRenderer.invoke(IPC_CHANNELS.STAGING_LIST),
   stageEdit: (input: StageEditInput): Promise<PendingEditDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.STAGING_STAGE, input),
@@ -73,7 +79,20 @@ const api: ElixirApi = {
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.TABS_STATE_CHANGED, wrapped)
     }
-  }
+  },
+  launchCdpChrome: (
+    initialUrl?: string,
+    port?: number
+  ): Promise<{ executable: string; port: number }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CDP_LAUNCH_CHROME, initialUrl, port),
+  listCdpTargets: (port?: number): Promise<CdpTargetDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CDP_LIST_TARGETS, port),
+  sendPromptToTarget: (input: BridgeSendInputDto): Promise<BridgeSendResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_SEND_PROMPT, input),
+  captureFromTarget: (target: BridgeTarget): Promise<BridgeCaptureResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_CAPTURE_STAGE, target),
+  parseTextAndStage: (rawText: string, source?: string): Promise<BridgeCaptureResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_PARSE_TEXT_STAGE, rawText, source)
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

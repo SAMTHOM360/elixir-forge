@@ -1,10 +1,11 @@
 import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { buildFileTree, readTextPreserveEol } from '@core/workspace-jail'
+import { buildFileTree, readTextPreserveEol, sliceContentByLineRanges } from '@core/workspace-jail'
 import {
   IPC_CHANNELS,
   type ContextBundleResult,
+  type ContextFileSpec,
   type WorkspaceFileResult,
   type WorkspaceInfo,
   type WorkspaceTreeResult
@@ -100,19 +101,36 @@ export function registerWorkspaceIpcHandlers(
 
   ipcMain.handle(
     IPC_CHANNELS.WORKSPACE_BUILD_CONTEXT,
-    async (_event, relPaths: string[]): Promise<ContextBundleResult> => {
+    async (_event, items: Array<string | ContextFileSpec>): Promise<ContextBundleResult> => {
       const root = requireActiveRoot()
-      if (!Array.isArray(relPaths)) {
-        throw new Error('relPaths must be an array.')
+      if (!Array.isArray(items)) {
+        throw new Error('items must be an array.')
       }
 
-      const uniquePaths = Array.from(new Set(relPaths)).slice(0, MAX_CONTEXT_FILES)
+      // Merge multiple selections targeting the same file (empty range = full file).
+      const deduped = new Map<string, string | undefined>()
+      for (const item of items) {
+        const rel = typeof item === 'string' ? item : item?.relPath
+        if (!rel) continue
+        const range = typeof item === 'string' ? undefined : item.lineRange?.trim()
+        if (!deduped.has(rel)) {
+          deduped.set(rel, range || undefined)
+        } else {
+          const existing = deduped.get(rel)
+          if (!existing || !range) {
+            deduped.set(rel, undefined)
+          } else {
+            deduped.set(rel, `${existing}, ${range}`)
+          }
+        }
+      }
+
       const sections: string[] = []
       const includedFiles: string[] = []
       const skippedFiles: Array<{ relPath: string; reason: string }> = []
       let totalTokens = 0
 
-      for (const candidate of uniquePaths) {
+      for (const [candidate, lineRange] of Array.from(deduped.entries()).slice(0, MAX_CONTEXT_FILES)) {
         try {
           const file = await readTextPreserveEol(root, candidate)
           if (file.sensitive) {
@@ -120,9 +138,17 @@ export function registerWorkspaceIpcHandlers(
             continue
           }
           const lang = languageHintFromPath(file.relPath)
-          sections.push(`### \`${file.relPath}\`\n\`\`${lang}\n${file.content}\n\`\``)
-          includedFiles.push(file.relPath)
-          totalTokens += file.tokenEstimate
+          const sliced = lineRange ? sliceContentByLineRanges(file.content, lineRange) : null
+          const useSlice = Boolean(sliced && sliced.ranges.length > 0)
+          const body = useSlice && sliced ? sliced.sliced : file.content
+          const tokens = useSlice && sliced ? sliced.tokenEstimate : file.tokenEstimate
+          const rangeLabel =
+            useSlice && sliced
+              ? ` (${sliced.ranges.map((r) => `L${r.start}-${r.end}`).join(', ')} of ${sliced.totalLines})`
+              : ''
+          sections.push(`### \`${file.relPath}${rangeLabel}\`\n\`\`${lang}\n${body}\n\`\``)
+          includedFiles.push(`${file.relPath}${rangeLabel}`)
+          totalTokens += tokens
         } catch (err: unknown) {
           skippedFiles.push({
             relPath: String(candidate),
@@ -131,7 +157,9 @@ export function registerWorkspaceIpcHandlers(
         }
       }
 
-      const markdown = sections.join('\n\n')
+      const hasSliced = includedFiles.some((entry) => entry.includes(' (L'))
+      const rootHeader = `Workspace root: \`${path.basename(root)}\` (paths below are exact workspace-relative paths — use them verbatim in \`path:\` and \`elixir-read\`.${hasSliced ? ' Do NOT copy `43: ` line-number prefixes into `SEARCH`/`REPLACE`.' : ''})`
+      const markdown = sections.length > 0 ? `${rootHeader}\n\n${sections.join('\n\n')}` : ''
       return { markdown, includedFiles, skippedFiles, totalTokens }
     }
   )

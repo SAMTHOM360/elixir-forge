@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bot,
+  Chrome,
   ExternalLink,
   Moon,
   Plus,
@@ -25,6 +26,7 @@ interface WebTabsPaneProps {
   onBack: (tabId: string) => void
   onForward: (tabId: string) => void
   onOpenExternal: (tabId: string) => void
+  onOpenCdpModal: () => void
 }
 
 function statusDotClass(status: BrowserTabDto['status']): string {
@@ -131,7 +133,8 @@ export default function WebTabsViewport({
   onReload,
   onBack,
   onForward,
-  onOpenExternal
+  onOpenExternal,
+  onOpenCdpModal
 }: Omit<WebTabsPaneProps, 'onCloseTab'>) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const activeTab = activeTabId ? tabs.find((t) => t.id === activeTabId) ?? null : null
@@ -241,6 +244,15 @@ export default function WebTabsViewport({
           )}
           <button
             type="button"
+            onClick={onOpenCdpModal}
+            className="flex items-center gap-1 rounded border border-forge-border bg-forge-elevated px-1.5 py-0.5 text-[10px] text-indigo-200 hover:border-indigo-400/40"
+            title="Attach real Google Chrome via CDP (recommended for AI Studio)"
+          >
+            <Chrome className="h-3 w-3" />
+            <span>CDP</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onOpenExternal(activeTab.id)}
             className="rounded border border-forge-border bg-forge-elevated p-1 text-slate-400 hover:text-slate-100"
             title="Open in default browser"
@@ -272,6 +284,16 @@ export default function WebTabsViewport({
                   <Power className="h-3.5 w-3.5" />
                   <span>Wake &amp; Load</span>
                 </button>
+                {activeTab.authMode === 'cdp-recommended' && (
+                  <button
+                    type="button"
+                    onClick={onOpenCdpModal}
+                    className="flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25"
+                  >
+                    <Chrome className="h-3.5 w-3.5" />
+                    <span>Real Chrome CDP</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onOpenExternal(activeTab.id)}

@@ -9,7 +9,7 @@
   "selectors": {
     "input": "div[contenteditable='true']",
     "sendButton": "button[aria-label*='Send']",
-    "responseContainer": "main",
+    "responseContainer": "[data-is-streaming], .font-claude-response, .font-claude-message, main",
     "stopButton": "button[aria-label*='Stop']"
   },
   "limitKeywords": [

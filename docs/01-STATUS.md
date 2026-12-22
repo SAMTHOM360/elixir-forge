@@ -3,9 +3,9 @@
 - **Project Stage:** Phase 2 — Web-Tab Bridge & Multi-Account AI Tabs
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Chunk 2.2 (`TabManager` with isolated `persist:` `WebContentsView` tabs, hibernation, `NewTabModal`, and overlay hiding) built & tested (`typecheck`, `npm test` 17/17, `build` exited 0). Ready for GUI test & commit.
-- **Active Task:** Smoke test Chunk 2.2 in `npm run dev` (wake tabs, add Claude #2 or custom site, check Monaco Diff hides native view cleanly, sleep tab), then commit.
-- **Next Immediate Step:** Chunk 2.3 — Prompt injection, response extraction + `block-parser` -> `StagingQueue` bridge, plus real Chrome CDP attach guide/launcher.
+- **Last Working State:** Phase 2 Chunk 2.3 built, verified (`typecheck`, `npm test` 21/21, `build` exited 0), and committed. Includes prompt inject, DOM/CDP capture -> Monaco Staging Diff, Paste Clipboard fallback, Real Chrome CDP launch/attach, right-click multi-selection context menu (`FilePreviewPane.tsx`), and prompt-example capture leak guard.
+- **Active Task:** Fix remaining Chunk 2.3 bugs and release patches before starting Phase 3.
+- **Next Immediate Step:** Triage and fix remaining Chunk 2.3 bugs, then enter Phase 3 Chunk 3.1 (`05-memory-handoff`).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -13,9 +13,9 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | # | Section | Status | Phase | Ubuntu 22 | Win 11 | Last AI |
 |---|---|---|---|---|---|---|
 | 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
-| 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
+| 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
-| 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[~]` | P2 | Tests+Build OK | - | Gemini |
+| 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[~]` | P2 | Tabs+CDP Build OK | - | Gemini |
 | 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[ ]` | P3 | - | - | - |
 | 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[ ]` | P4 | - | - | - |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[ ]` | P1/P4 | - | - | - |
