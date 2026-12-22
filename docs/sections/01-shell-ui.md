@@ -13,7 +13,7 @@ Deliver a sleek, fast, dark-first 3-pane IDE shell (Left: workspace/memory, Cent
 - [~] Electron main window with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` (window bounds persistence pending)
 - [~] 3-pane layout + collapsible bottom terminal drawer (pane resizing pending)
 - [x] Clean dark theme tokens (Tailwind CSS v4) + crisp icons (`lucide-react`)
-- [ ] Lazy-load Monaco Diff Editor chunk on demand
+- [x] Lazy-load Monaco Diff Editor chunk on demand (`React.lazy` + `Suspense`, offline bundled)
 - [ ] Pending-changes badge counter & quick filter
 - [ ] Keyboard shortcuts for switching panes, tabs, accepting/rejecting diffs, and opening handoff modal
 - [x] Ubuntu 22.04 Wayland/X11 launch check (Electron 45.8.2 verified; harmless VAAPI 1.14 warning noted)

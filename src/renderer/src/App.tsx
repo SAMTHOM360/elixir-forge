@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
   Bot,
@@ -17,7 +17,7 @@ import type {
   WorkspaceFileResult,
   WorkspaceTreeResult
 } from '@shared/ipc'
-import SimpleDiffView from './components/SimpleDiffView'
+const MonacoDiffPane = lazy(() => import('./components/MonacoDiffPane'))
 import StagingPane from './components/StagingPane'
 import WorkspacePane from './components/WorkspacePane'
 
@@ -350,13 +350,21 @@ export default function App() {
           </div>
 
           {activeEdit ? (
-            <SimpleDiffView
-              edit={activeEdit}
-              busy={stagingBusy}
-              onAccept={(id) => void handleAcceptIds([id])}
-              onReject={(id) => void handleReject(id)}
-              onClose={() => setActiveEditId(null)}
-            />
+            <Suspense
+              fallback={
+                <div className="flex flex-1 items-center justify-center bg-[#0b0e14] text-xs text-slate-400">
+                  Loading Monaco Diff Editor...
+                </div>
+              }
+            >
+              <MonacoDiffPane
+                edit={activeEdit}
+                busy={stagingBusy}
+                onAccept={(id) => void handleAcceptIds([id])}
+                onReject={(id) => void handleReject(id)}
+                onClose={() => setActiveEditId(null)}
+              />
+            </Suspense>
           ) : previewFile ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="flex h-8 shrink-0 items-center justify-between border-b border-forge-border bg-forge-panel/40 px-3 text-[11px]">
@@ -395,7 +403,7 @@ export default function App() {
                   <Bot className="h-5 w-5" />
                 </div>
                 <h1 className="text-base font-semibold text-slate-100">
-                  Chunk 1.3a Staging Diff Ready
+                  Phase 1 Core IDE Ready
                 </h1>
                 <p className="mt-2 text-xs leading-relaxed text-slate-400">
                   Open a folder, then click <span className="font-medium text-indigo-300">Test</span>{' '}
@@ -404,12 +412,12 @@ export default function App() {
                 </p>
                 <div className="mt-4 grid grid-cols-2 gap-2 text-left text-[11px]">
                   <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
-                    <div className="text-slate-500">Next</div>
-                    <div className="mt-0.5 font-medium text-slate-200">Chunk 1.3b Monaco Diff</div>
+                    <div className="text-slate-500">Diff Engine</div>
+                    <div className="mt-0.5 font-medium text-slate-200">Lazy Monaco Diff</div>
                   </div>
                   <div className="rounded-lg border border-forge-border bg-forge-bg/70 p-2.5">
-                    <div className="text-slate-500">Phase 2</div>
-                    <div className="mt-0.5 font-medium text-slate-200">Live Web-AI Tabs</div>
+                    <div className="text-slate-500">Next Phase</div>
+                    <div className="mt-0.5 font-medium text-slate-200">Phase 2 Web-AI Tabs</div>
                   </div>
                 </div>
               </div>

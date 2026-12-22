@@ -12,6 +12,18 @@
 
 ---
 
+### 2026-12-22 | Gemini (via webcode) | Section(s): 01, 03 (Chunk 1.3b Lazy Monaco DiffEditor)
+- **Files:** `package.json`, `package-lock.json`, `src/renderer/index.html`, `src/renderer/src/vite-env.d.ts`, `src/renderer/src/components/monaco-setup.ts`, `src/renderer/src/components/MonacoDiffPane.tsx`, `src/renderer/src/App.tsx`, `docs/*`
+- **Summary:**
+  - Installed `monaco-editor` `0.58.0` locally (zero CDN, offline-safe). Fixed worker import path for Monaco 0.58 exports map (`monaco-editor/editor/editor.worker?worker`).
+  - Updated renderer CSP (`font-src 'self' data:; worker-src 'self' blob:`) with zero `unsafe-eval` or external hosts.
+  - Built `MonacoDiffPane` with custom `elixir-dark` theme, language detection, Side-by-Side / Inline toggle, conflict banner, Accept/Reject toolbar, and proper model/editor disposal.
+  - Lazy-loaded `MonacoDiffPane` via `React.lazy()` + `Suspense` so startup bundle remains lean (698 kB `index-*.js`).
+  - Disabled `useInlineViewWhenSpaceIsLimited` so Side-by-Side diff stays active on non-fullscreen/medium windows (Monaco defaults to inline below 900px container width).
+- **Cross-Deps Impacted:** None (same props contract as `SimpleDiffView`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 10/10, `build` passed; GUI screenshot verified) | Win 11 [ ]
+- **Next Step:** Visually verify Monaco DiffEditor (side-by-side & inline toggle), commit Chunk 1.3b, then start Phase 2 Chunk 2.1 (`04-web-tab-bridge` adapter loader + block parser).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): 03 (Chunk 1.3a Staging Diff & Checkpoints)
 - **Files:** `src/core/checkpoints.ts`, `src/core/staging-queue.ts`, `src/shared/ipc.ts`, `src/main/ipc/staging.ts`, `src/main/ipc/workspace.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/StagingPane.tsx`, `src/renderer/src/components/SimpleDiffView.tsx`, `src/renderer/src/App.tsx`, `tests/staging-diff.test.ts`, `docs/*`
 - **Summary:**

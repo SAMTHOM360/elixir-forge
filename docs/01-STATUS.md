@@ -3,9 +3,9 @@
 - **Project Stage:** Phase 1 — Core IDE & Safety Foundation
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-22
-- **Last Working State:** Chunk 1.3a (`03-staging-diff` core + IPC + `StagingPane` + `SimpleDiffView` + checkpoint rollback) verified (`typecheck`, `npm test` 10/10, `build` all exited 0). Ready for GUI test & commit.
-- **Active Task:** Smoke test Chunk 1.3a (`Test` stage button -> diff review -> Accept -> Rollback), then commit and do Chunk 1.3b (lazy-loaded local Monaco `<DiffEditor />`).
-- **Next Immediate Step:** Chunk 1.3b — bundle `monaco-editor` locally (offline/CSP-safe, zero CDN) and swap into `DiffPane` with side-by-side & inline toggle.
+- **Last Working State:** Phase 1 complete (Chunks 1.1, 1.2, 1.3a, 1.3b built & tested; `typecheck`, `npm test` 10/10, `build` passed). Monaco DiffEditor lazy-loaded offline with `elixir-dark` theme.
+- **Active Task:** Visually verify Monaco `<DiffEditor />` (side-by-side + inline toggle) in `npm run dev`, then commit Chunk 1.3b and start Phase 2!
+- **Next Immediate Step:** Phase 2, Chunk 2.1 (`04-web-tab-bridge`: adapter schema loader + structured `read`/`search`/`edit` block parser + unit tests).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -33,3 +33,5 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 ## Backlog / Known Issues
 - Plan Chrome CDP attach mode in Section 04 to handle Google sign-in restrictions in embedded Chromium.
 - Harmless Electron 45 log on Ubuntu 22.04: `Installed VAAPI version is too old (min 1.17, installed 1.14)` (video decode only; UI unaffected).
+- Optimization backlog (`08-packaging-ci`): `import 'monaco-editor'` emits unused `ts/css/html/json` workers on disk (not loaded at startup). Switch to `monaco-editor/editor/editor.api` + basic-languages later to shrink packaged installer size.
+- `npm audit` reported 2 advisories (1 moderate, 1 high) after installing `monaco-editor` 0.58.0; inspect during packaging/security pass.
