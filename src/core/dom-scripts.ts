@@ -12,11 +12,15 @@ interface DomElementLike {
   getAttribute?: (name: string) => string | null
   getBoundingClientRect: () => { width: number; height: number }
   dispatchEvent: (evt: Event) => boolean
+  parentElement?: DomElementLike | null
+  previousElementSibling?: DomElementLike | null
+  shadowRoot?: { querySelectorAll: (sel: string) => ArrayLike<DomElementLike> } | null
   querySelector: (sel: string) => DomElementLike | null
   querySelectorAll: (sel: string) => ArrayLike<DomElementLike>
 }
 
 interface BrowserGlobalLike {
+  location?: { href?: string }
   document: {
     body: DomElementLike | null
     querySelectorAll: (sel: string) => ArrayLike<DomElementLike>
@@ -34,7 +38,7 @@ async function browserInjectPrompt(cfg: {
   sendSelector: string
   promptText: string
   autoSend: boolean
-}): Promise<{ ok: boolean; sent: boolean; reason?: string }> {
+}): Promise<{ ok: boolean; sent: boolean; reason?: string; currentHref?: string }> {
   const g = globalThis as unknown as BrowserGlobalLike
   const doc = g.document
 
@@ -44,23 +48,51 @@ async function browserInjectPrompt(cfg: {
     return r.width > 0 && r.height > 0
   }
 
+  const queryDeep = (root: { querySelectorAll: (sel: string) => ArrayLike<DomElementLike> }, sel: string): DomElementLike[] => {
+    const results: DomElementLike[] = []
+    try {
+      results.push(...Array.from(root.querySelectorAll(sel)))
+    } catch {
+      // Ignore invalid selector on this root
+    }
+    try {
+      const hosts = Array.from(root.querySelectorAll('*'))
+      for (const host of hosts) {
+        if (host.shadowRoot) {
+          results.push(...queryDeep(host.shadowRoot, sel))
+        }
+      }
+    } catch {
+      // Ignore shadow traversal issues
+    }
+    return results
+  }
+
   const findVisible = (selectorList: string): DomElementLike | null => {
     if (!selectorList) return null
-    try {
-      const all = Array.from(doc.querySelectorAll(selectorList))
-      return all.find(isVisible) || all[0] || null
-    } catch {
-      return null
+    const parts = selectorList
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    for (const sel of parts) {
+      const matches = queryDeep(doc, sel)
+      const vis = matches.find(isVisible)
+      if (vis) return vis
     }
+    return null
   }
 
   const inputEl =
-    findVisible(cfg.inputSelector) || findVisible("div[contenteditable='true'], textarea")
+    findVisible(cfg.inputSelector) ||
+    findVisible(
+      "textarea, [contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only'], [role='textbox']"
+    )
   if (!inputEl) {
     return {
       ok: false,
       sent: false,
-      reason: 'Input element not found for selector: ' + cfg.inputSelector
+      reason: 'Input element not found for selector: ' + cfg.inputSelector,
+      currentHref: g.location?.href
     }
   }
 
@@ -75,8 +107,19 @@ async function browserInjectPrompt(cfg: {
     } else {
       inputEl.value = cfg.promptText
     }
-    inputEl.dispatchEvent(new Event('input', { bubbles: true }))
+    try {
+      inputEl.dispatchEvent(
+        new g.InputEvent('input', {
+          bubbles: true,
+          data: cfg.promptText,
+          inputType: 'insertText'
+        })
+      )
+    } catch {
+      inputEl.dispatchEvent(new Event('input', { bubbles: true }))
+    }
     inputEl.dispatchEvent(new Event('change', { bubbles: true }))
+    inputEl.dispatchEvent(new Event('keyup', { bubbles: true }))
   } else {
     try {
       const sel = g.getSelection()
@@ -105,13 +148,23 @@ async function browserInjectPrompt(cfg: {
     return { ok: true, sent: false }
   }
 
-  await new Promise((r) => setTimeout(r, 120))
-  const sendEl = findVisible(cfg.sendSelector)
+  let sendEl: DomElementLike | null = null
+  for (let i = 0; i < 9; i += 1) {
+    await new Promise((r) => setTimeout(r, 100))
+    const candidate = findVisible(cfg.sendSelector)
+    if (candidate && !candidate.disabled && candidate.getAttribute?.('aria-disabled') !== 'true') {
+      sendEl = candidate
+      break
+    }
+    sendEl = candidate
+  }
   if (!sendEl || sendEl.disabled || sendEl.getAttribute?.('aria-disabled') === 'true') {
     return {
       ok: true,
       sent: false,
-      reason: 'Prompt inserted, but Send button was not ready/found.'
+      reason: !sendEl
+        ? 'Prompt inserted, but Send button was not found for selector: ' + cfg.sendSelector
+        : 'Prompt inserted, but Send button stayed disabled.'
     }
   }
   sendEl.click?.()
@@ -138,12 +191,19 @@ function browserExtractResponse(cfg: {
 
   const findVisible = (selectorList: string): DomElementLike | null => {
     if (!selectorList) return null
-    try {
-      const all = Array.from(doc.querySelectorAll(selectorList))
-      return all.find(isVisible) || all[0] || null
-    } catch {
-      return null
+    const parts = selectorList
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    for (const sel of parts) {
+      try {
+        const vis = Array.from(doc.querySelectorAll(sel)).find(isVisible)
+        if (vis) return vis
+      } catch {
+        // Ignore invalid selector fragment.
+      }
     }
+    return null
   }
 
   const findLastByPriority = (selectorList: string): DomElementLike | null => {
@@ -174,10 +234,20 @@ function browserExtractResponse(cfg: {
     if (!codeText.trim()) continue
 
     const cls = ((codeEl.className || '') + ' ' + (pre.className || '')).toLowerCase()
+    const headerHint = (
+      (pre.previousElementSibling?.innerText || '') +
+      ' ' +
+      (pre.parentElement?.previousElementSibling?.innerText || '')
+    )
+      .slice(0, 120)
+      .toLowerCase()
     let tag = ''
     const clsMatch = /language-(elixir-(?:read|search|write|patch))\b/.exec(cls)
+    const headerMatch = /\b(elixir-(?:read|search|write|patch))\b/.exec(headerHint)
     if (clsMatch) {
       tag = clsMatch[1]
+    } else if (headerMatch) {
+      tag = headerMatch[1]
     } else if (codeText.includes('<<<<<<< SEARCH') && /^\s*path\s*:/m.test(codeText)) {
       tag = 'elixir-patch'
     } else if (

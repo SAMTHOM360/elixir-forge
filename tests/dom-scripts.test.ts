@@ -89,4 +89,52 @@ describe('dom-scripts builders', () => {
     assert.equal(injectJs.includes('execCommand'), true)
     assert.equal(extractJs.includes('language-(elixir-'), true)
   })
+
+  it('extracts only the last visible response container and reconstructs sibling-header elixir-read blocks', () => {
+    const extractJs = buildExtractResponseScript({
+      responseContainer: '.assistant-msg, main',
+      stopButton: "button[aria-label='Stop']"
+    })
+
+    const olderMsg = {
+      innerText: 'old reply',
+      getBoundingClientRect: () => ({ width: 200, height: 40 }),
+      querySelectorAll: () => []
+    }
+    const latestPre = {
+      className: '',
+      previousElementSibling: { innerText: 'elixir-read' },
+      parentElement: null,
+      querySelector: () => ({ className: '', innerText: 'src/App.tsx', textContent: 'src/App.tsx' })
+    }
+    const latestMsg = {
+      innerText: 'Let me read that file first.',
+      getBoundingClientRect: () => ({ width: 300, height: 60 }),
+      querySelectorAll: (sel: string) => (sel === 'pre' ? [latestPre] : [])
+    }
+
+    const g = globalThis as unknown as Record<string, unknown>
+    const prevDoc = g.document
+    try {
+      g.document = {
+        body: olderMsg,
+        querySelectorAll: (sel: string) => {
+          if (sel === '.assistant-msg') return [olderMsg, latestMsg]
+          return []
+        }
+      }
+      const out = new Function(`return (${extractJs})`)() as {
+        ok: boolean
+        isGenerating: boolean
+        pageText: string
+        reconstructedBlocksText: string
+      }
+      assert.equal(out.ok, true)
+      assert.equal(out.isGenerating, false)
+      assert.equal(out.pageText, 'Let me read that file first.')
+      assert.equal(out.reconstructedBlocksText.includes('```elixir-read\nsrc/App.tsx\n```'), true)
+    } finally {
+      g.document = prevDoc
+    }
+  })
 })

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { detectRateLimitSignal, type SiteAdapter } from '@core/adapter-loader'
 import {
@@ -13,6 +14,7 @@ import {
   sliceContentByLineRanges
 } from '@core/workspace-jail'
 import type {
+  BridgeCaptureOptionsDto,
   BridgeCaptureResultDto,
   BridgeSendInputDto,
   BridgeSendResultDto,
@@ -71,6 +73,20 @@ function isInstructionExampleCommand(cmd: ParsedBlockCommand): boolean {
     cmd.relPath === 'src/path/to/file.ts' &&
     cmd.content.trim() === 'full file content (omit for kind: delete)'
   )
+}
+
+function shouldAutoNavigateToAdapterUrl(currentHref: string | undefined, adapterUrl: string): boolean {
+  if (!currentHref) return false
+  try {
+    const curr = new URL(currentHref)
+    const target = new URL(adapterUrl)
+    if (curr.origin !== target.origin) return false
+    if (curr.pathname === target.pathname) return false
+    const p = curr.pathname.replace(/\/+$/, '') || '/'
+    return p === '/' || p === '/welcome' || p === '/apps'
+  } catch {
+    return false
+  }
 }
 
 function commandFingerprint(cmd: ParsedBlockCommand): string {
@@ -175,10 +191,34 @@ export class BridgeRunner {
     }
 
     const script = buildInjectPromptScript(adapter.selectors, finalPrompt, input.autoSend)
-    const res = await this.evalTarget<{ ok: boolean; sent: boolean; reason?: string }>(
-      input.target,
-      script
-    )
+    let res = await this.evalTarget<{
+      ok: boolean
+      sent: boolean
+      reason?: string
+      currentHref?: string
+    }>(input.target, script)
+
+    if (!res?.ok && shouldAutoNavigateToAdapterUrl(res?.currentHref, adapter.url)) {
+      await this.evalTarget(
+        input.target,
+        `window.location.href = ${JSON.stringify(adapter.url)}`
+      ).catch(() => {})
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await new Promise((r) => setTimeout(r, 1200))
+        try {
+          res = await this.evalTarget<{
+            ok: boolean
+            sent: boolean
+            reason?: string
+            currentHref?: string
+          }>(input.target, script)
+          if (res?.ok) break
+        } catch {
+          // Page may still be navigating; retry until ready.
+        }
+      }
+    }
+
     return {
       ok: Boolean(res?.ok),
       sent: Boolean(res?.sent),
@@ -187,21 +227,42 @@ export class BridgeRunner {
     }
   }
 
-  async captureAndStage(target: BridgeTarget): Promise<BridgeCaptureResultDto> {
+  async captureAndStage(
+    target: BridgeTarget,
+    options?: BridgeCaptureOptionsDto
+  ): Promise<BridgeCaptureResultDto> {
     const { label, adapter } = await this.resolveTarget(target)
     const script = buildExtractResponseScript(adapter.selectors)
     const extracted = await this.evalTarget<ExtractedDomPayload>(target, script)
 
-    const limitWarning = detectRateLimitSignal(extracted?.pageText ?? '', adapter)
+    const pageText = extracted?.pageText ?? ''
+    const responseDigest = createHash('sha256').update(pageText).digest('hex').slice(0, 12)
+    const limitWarning = detectRateLimitSignal(pageText, adapter)
+    const isGenerating = Boolean(extracted?.isGenerating)
+
+    if (options?.statusOnly) {
+      return {
+        isGenerating,
+        limitWarning,
+        responseDigest,
+        stagedPaths: [],
+        readCount: 0,
+        searchCount: 0,
+        followUpMarkdown: '',
+        errors: []
+      }
+    }
+
     const combined =
       extracted?.reconstructedBlocksText && extracted.reconstructedBlocksText.trim().length > 0
-        ? `${extracted.reconstructedBlocksText}\n\n${extracted.pageText ?? ''}`
-        : (extracted?.pageText ?? '')
+        ? `${extracted.reconstructedBlocksText}\n\n${pageText}`
+        : pageText
 
     const result = await this.processTextIntoWorkspace(combined, label)
     return {
       ...result,
-      isGenerating: Boolean(extracted?.isGenerating),
+      isGenerating,
+      responseDigest,
       limitWarning: result.limitWarning ?? limitWarning
     }
   }

@@ -47,7 +47,10 @@ export default function CdpAttachModal({
     setError(null)
     try {
       const adapter = adapters.find((a) => a.id === selectedAdapterId)
-      await window.elixir.launchCdpChrome(adapter?.url ?? 'https://aistudio.google.com/', 9222)
+      await window.elixir.launchCdpChrome(
+        adapter?.url ?? 'https://aistudio.google.com/prompts/new_chat',
+        9222
+      )
       setTimeout(() => void refreshTargets(), 1200)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to launch Chrome.')

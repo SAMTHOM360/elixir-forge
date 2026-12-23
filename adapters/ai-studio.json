@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "id": "ai-studio",
   "name": "Google AI Studio",
-  "url": "https://aistudio.google.com/",
+  "url": "https://aistudio.google.com/prompts/new_chat",
   "category": "built-in",
   "enabled": true,
   "authMode": "cdp-recommended",
   "selectors": {
-    "input": "textarea",
-    "sendButton": "button[aria-label*='Run']",
-    "responseContainer": "main",
-    "stopButton": "button[aria-label*='Stop']"
+    "input": "ms-autosize-textarea textarea, ms-prompt-input-wrapper textarea, textarea[aria-label*='Type' i], textarea[aria-label*='prompt' i], textarea, [role='textbox'], [contenteditable]:not([contenteditable='false'])",
+    "sendButton": "run-button button[aria-label='Run'], run-button button[type='submit'], ms-run-button button, button.run-button, button[aria-label='Run'], button[aria-label='Submit'], button[aria-label='Send'], button[type='submit']:not([aria-label*='settings' i])",
+    "responseContainer": "ms-chat-turn:has([data-turn-role='Model']), [data-turn-role='Model'], ms-chat-turn, main",
+    "stopButton": "run-button button.stoppable, ms-run-button button.stoppable, button[aria-label='Stop'], button[aria-label='Stop generating'], button.stop-button"
   },
   "limitKeywords": [
     "quota",

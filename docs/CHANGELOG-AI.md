@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-23 | Gemini (via webcode) | Section(s): 04 (Phase 2 Wrap-Up: AI Studio CDP + Auto-Capture/Reply)
+- **Files:** `adapters/ai-studio.json`, `adapters/qwen.json`, `adapters/glm.json`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/tabs.ts`, `src/main/tabs/bridge-runner.ts`, `src/renderer/src/components/CdpAttachModal.tsx`, `src/renderer/src/components/BridgeComposer.tsx`, `src/renderer/src/App.tsx`, `tests/dom-scripts.test.ts`, `docs/*`
+- **Summary:**
+  - Fixed Google AI Studio CDP flow: pointed `adapters/ai-studio.json` (and CDP defaults) to `/prompts/new_chat`, added deep open-`shadowRoot` + broader input fallbacks + `shouldAutoNavigateToAdapterUrl()` auto-redirect from `/`, `/welcome`, `/apps`, and fixed `sendButton` to use exact `Run`/`Submit`/`Send` selectors so `Run settings` is never clicked.
+  - Added safe `statusOnly` polling + `responseDigest` + `Auto-Send` / `Auto-Capture` / `Auto-Reply` (max 3 hops) loop with `Watching... [Stop]` banner, sibling-header `elixir-read` reconstruction, and Qwen/GLM priority selector stubs.
+  - Added DOM-mock regression test in `tests/dom-scripts.test.ts` (22/22 pass). Deferred remaining cross-site tuning & optional jailed auto-accept to post-Draft-1 polish pass.
+- **Cross-Deps Impacted:** `04-web-tab-bridge` (`BridgeCaptureOptionsDto`, `responseDigest`, `dom-scripts.ts`, `adapters/*.json`) -> `05-memory-handoff` ready.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 22/22, `build` passed; live Claude + AI Studio CDP verified) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Begin Phase 3 Chunk 3.1 (`05-memory-handoff`: `src/core/memory-store.ts`, `src/core/handoff-brief.ts`, `tests/memory-handoff.test.ts`, and Shared Memory / Handoff UI).
+
 ### 2026-12-22 | Gemini (via webcode) | Section(s): 02, 04 (Chunk 2.3 Prompt/Capture Bridge + Real Chrome CDP)
 - **Files:** `adapters/claude.json`, `src/core/workspace-jail.ts`, `src/core/block-parser.ts`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/main/ipc/workspace.ts`, `src/main/ipc/staging.ts`, `src/main/ipc/tabs.ts`, `src/main/tabs/tab-manager.ts`, `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/bridge-runner.ts`, `src/preload/index.ts`, `src/renderer/src/components/BridgeComposer.tsx`, `src/renderer/src/components/CdpAttachModal.tsx`, `src/renderer/src/components/FilePreviewPane.tsx`, `src/renderer/src/components/WorkspacePane.tsx`, `src/renderer/src/components/WebTabsPane.tsx`, `src/renderer/src/App.tsx`, `tests/dom-scripts.test.ts`, `tests/workspace-jail.test.ts`, `docs/*`
 - **Summary:**

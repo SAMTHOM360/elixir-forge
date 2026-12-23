@@ -7,10 +7,10 @@
   "enabled": true,
   "authMode": "webview-or-cdp",
   "selectors": {
-    "input": "textarea",
-    "sendButton": "button[type='submit']",
-    "responseContainer": "main",
-    "stopButton": ""
+    "input": "textarea#chat-input, textarea, div[contenteditable='true']",
+    "sendButton": "button#send-message-button, button[type='submit'], button[aria-label='Send']",
+    "responseContainer": ".markdown-prose, .chat-assistant, [data-role='assistant'], main",
+    "stopButton": "button[aria-label*='Stop' i], button.stop-button"
   },
   "limitKeywords": [
     "rate limit",

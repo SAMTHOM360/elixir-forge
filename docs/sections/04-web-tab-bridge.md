@@ -1,6 +1,6 @@
 # Section 04 — Web-Tab Bridge & Site Adapters
 
-- **Status:** `[~]` In progress (Phase 2 Chunks 2.1–2.3 built & tested; live end-to-end GUI smoke test pending)
+- **Status:** `[x]` Phase 2 wrapped (Draft 1 baseline; full cross-site polish queued post-Draft-1)
 - **Phase:** P2
 - **Files Owned:** `src/main/tabs/**`, `src/core/block-parser.ts`, `src/core/adapter-loader.ts`, `adapters/*.json`
 - **Depends On:** `02-workspace-jail`, `03-staging-diff`, `src/shared/`
@@ -21,7 +21,8 @@ Drive free logged-in web AI sites (AI Studio, Claude #1/#2, Qwen, GLM, and user-
 - [x] Unit tests for `block-parser` and `adapter-loader` (`tests/web-tab-core.test.ts`)
 
 ## Open Issues / Notes
-- Verify Google sign-in behavior inside Electron on Ubuntu 22; Chrome CDP attach is the guaranteed fallback.
+- Live-verified on Ubuntu 22.04 for **Claude Web** and **Google AI Studio (Chrome CDP)** including auto-navigation from `/welcome` or `/apps` to `/prompts/new_chat`, exact `Run` button click, and Auto-Capture/Auto-Reply.
+- **Deferred to Draft-1 polish pass:** live-verify **Qwen** and **GLM** DOM selectors, optional jailed auto-accept mode (through Staging Diff), and future Phase 4 dynamic adapter healing.
 
 ## Verification
-- Chunk 2.3: `typecheck` + `npm test` (20/20) + `build` passed on Ubuntu 22.04. Pending live end-to-end smoke test (Send -> Capture -> Monaco Diff).
+- `npm run typecheck` ✅ | `npm test` (22/22) ✅ | `npm run build` ✅ | Ubuntu 22 GUI live-verified (Claude + AI Studio CDP).

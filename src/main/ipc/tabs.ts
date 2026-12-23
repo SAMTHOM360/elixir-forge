@@ -3,6 +3,7 @@ import path from 'node:path'
 import {
   IPC_CHANNELS,
   type AdaptersListResultDto,
+  type BridgeCaptureOptionsDto,
   type BridgeCaptureResultDto,
   type BridgeSendInputDto,
   type BridgeSendResultDto,
@@ -91,7 +92,7 @@ export function registerTabIpcHandlers(tabManager: TabManager): void {
     IPC_CHANNELS.CDP_LAUNCH_CHROME,
     async (
       _event,
-      initialUrl = 'https://aistudio.google.com/',
+      initialUrl = 'https://aistudio.google.com/prompts/new_chat',
       port = 9222
     ): Promise<{ executable: string; port: number }> => {
       const profileDir = path.join(app.getPath('userData'), 'chrome-cdp-profile')
@@ -122,8 +123,12 @@ export function registerTabIpcHandlers(tabManager: TabManager): void {
 
   ipcMain.handle(
     IPC_CHANNELS.BRIDGE_CAPTURE_STAGE,
-    async (_event, target: BridgeTarget): Promise<BridgeCaptureResultDto> => {
-      return bridge.captureAndStage(target)
+    async (
+      _event,
+      target: BridgeTarget,
+      options?: BridgeCaptureOptionsDto
+    ): Promise<BridgeCaptureResultDto> => {
+      return bridge.captureAndStage(target, options)
     }
   )
 

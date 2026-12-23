@@ -4,6 +4,7 @@ import {
   type AcceptEditsResultDto,
   type AdaptersListResultDto,
   type AppInfo,
+  type BridgeCaptureOptionsDto,
   type BridgeCaptureResultDto,
   type BridgeSendInputDto,
   type BridgeSendResultDto,
@@ -89,8 +90,11 @@ const api: ElixirApi = {
     ipcRenderer.invoke(IPC_CHANNELS.CDP_LIST_TARGETS, port),
   sendPromptToTarget: (input: BridgeSendInputDto): Promise<BridgeSendResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_SEND_PROMPT, input),
-  captureFromTarget: (target: BridgeTarget): Promise<BridgeCaptureResultDto> =>
-    ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_CAPTURE_STAGE, target),
+  captureFromTarget: (
+    target: BridgeTarget,
+    options?: BridgeCaptureOptionsDto
+  ): Promise<BridgeCaptureResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_CAPTURE_STAGE, target, options),
   parseTextAndStage: (rawText: string, source?: string): Promise<BridgeCaptureResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_PARSE_TEXT_STAGE, rawText, source)
 }

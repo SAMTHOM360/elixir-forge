@@ -222,9 +222,14 @@ export interface BridgeSendResultDto {
   charCount: number
 }
 
+export interface BridgeCaptureOptionsDto {
+  statusOnly?: boolean
+}
+
 export interface BridgeCaptureResultDto {
   isGenerating: boolean
   limitWarning: string | null
+  responseDigest?: string
   stagedPaths: string[]
   readCount: number
   searchCount: number
@@ -261,6 +266,9 @@ export interface ElixirApi {
   launchCdpChrome: (initialUrl?: string, port?: number) => Promise<{ executable: string; port: number }>
   listCdpTargets: (port?: number) => Promise<CdpTargetDto[]>
   sendPromptToTarget: (input: BridgeSendInputDto) => Promise<BridgeSendResultDto>
-  captureFromTarget: (target: BridgeTarget) => Promise<BridgeCaptureResultDto>
+  captureFromTarget: (
+    target: BridgeTarget,
+    options?: BridgeCaptureOptionsDto
+  ) => Promise<BridgeCaptureResultDto>
   parseTextAndStage: (rawText: string, source?: string) => Promise<BridgeCaptureResultDto>
 }

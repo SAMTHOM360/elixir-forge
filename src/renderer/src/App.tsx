@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -66,9 +66,20 @@ export default function App() {
     null
   )
   const [bridgeBusy, setBridgeBusy] = useState<boolean>(false)
+  const [watching, setWatching] = useState<boolean>(false)
+  const [watchStatus, setWatchStatus] = useState<string>('')
   const [limitWarning, setLimitWarning] = useState<string | null>(null)
   const [followUpMarkdown, setFollowUpMarkdown] = useState<string>('')
   const [bridgeErrors, setBridgeErrors] = useState<string[]>([])
+  const watchSessionRef = useRef<number>(0)
+
+  const stopWatching = useCallback(() => {
+    watchSessionRef.current += 1
+    setWatching(false)
+    setWatchStatus('')
+  }, [])
+
+  useEffect(() => () => stopWatching(), [stopWatching])
 
   useEffect(() => {
     let mounted = true
@@ -346,14 +357,18 @@ export default function App() {
     [refreshTree, showNotice]
   )
 
-  const handleSelectTab = useCallback(async (tabId: string) => {
-    setActiveEditId(null)
-    setPreviewFile(null)
-    setCdpTarget(null)
-    const snap = await window.elixir.activateTab(tabId)
-    setTabs(snap.tabs)
-    setActiveTabId(snap.activeTabId)
-  }, [])
+  const handleSelectTab = useCallback(
+    async (tabId: string) => {
+      stopWatching()
+      setActiveEditId(null)
+      setPreviewFile(null)
+      setCdpTarget(null)
+      const snap = await window.elixir.activateTab(tabId)
+      setTabs(snap.tabs)
+      setActiveTabId(snap.activeTabId)
+    },
+    [stopWatching]
+  )
 
   const handleHibernateTab = useCallback(
     async (tabId: string) => {
@@ -453,18 +468,135 @@ export default function App() {
     [refreshStagingAndCheckpoints, showNotice]
   )
 
+  const watchAndCapture = useCallback(
+    async (
+      target: BridgeTarget,
+      baselineDigest: string,
+      autoReplyReads: boolean,
+      hopCount = 0
+    ) => {
+      const sessionId = ++watchSessionRef.current
+      setWatching(true)
+      setWatchStatus(
+        hopCount > 0
+          ? `Watching AI reply after auto-context (hop ${hopCount}/3)...`
+          : 'Watching AI response — will Capture & Stage when done...'
+      )
+
+      const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+      try {
+        await sleep(1200)
+        let sawGenerating = false
+        let prevIdleDigest: string | null = null
+        let settled = false
+
+        for (let tick = 0; tick < 75; tick += 1) {
+          if (watchSessionRef.current !== sessionId) return
+          let peek: BridgeCaptureResultDto
+          try {
+            peek = await window.elixir.captureFromTarget(target, { statusOnly: true })
+          } catch {
+            await sleep(1500)
+            continue
+          }
+          if (watchSessionRef.current !== sessionId) return
+
+          if (peek.limitWarning) {
+            setLimitWarning(peek.limitWarning)
+            showNotice('Rate-limit warning detected — stopped watching')
+            return
+          }
+
+          if (peek.isGenerating) {
+            sawGenerating = true
+            prevIdleDigest = null
+            setWatchStatus('AI is generating — waiting to Capture & Stage...')
+          } else {
+            const digest = peek.responseDigest ?? ''
+            const changed = sawGenerating || (Boolean(digest) && digest !== baselineDigest)
+            if (changed) {
+              if (prevIdleDigest !== null && prevIdleDigest === digest) {
+                settled = true
+                break
+              }
+              prevIdleDigest = digest
+              setWatchStatus('Response settled — verifying completion...')
+            }
+          }
+          await sleep(1200)
+        }
+
+        if (watchSessionRef.current !== sessionId) return
+        if (!settled) {
+          showNotice('Watch timed out — click Capture & Stage manually if ready')
+          return
+        }
+
+        setWatchStatus('Capturing & staging response...')
+        const res = await window.elixir.captureFromTarget(target)
+        if (watchSessionRef.current !== sessionId) return
+        await applyBridgeCaptureResult(res)
+
+        if (
+          autoReplyReads &&
+          hopCount < 3 &&
+          res.followUpMarkdown &&
+          res.stagedPaths.length === 0 &&
+          res.errors.length === 0 &&
+          !res.limitWarning
+        ) {
+          const nextHop = hopCount + 1
+          setWatchStatus(`Auto-sending requested workspace results (${nextHop}/3)...`)
+          const nextBaseline = res.responseDigest ?? ''
+          const sendRes = await window.elixir.sendPromptToTarget({
+            target,
+            promptText: `Here are the requested workspace results:\n\n${res.followUpMarkdown}`,
+            contextItems: [],
+            includeInstructions: false,
+            autoSend: true
+          })
+          if (watchSessionRef.current !== sessionId) return
+          if (sendRes.ok && sendRes.sent) {
+            setFollowUpMarkdown('')
+            showNotice(`Auto-sent read/search results (${nextHop}/3)`) 
+            await watchAndCapture(target, nextBaseline, autoReplyReads, nextHop)
+            return
+          }
+        }
+      } finally {
+        if (watchSessionRef.current === sessionId) {
+          setWatching(false)
+          setWatchStatus('')
+        }
+      }
+    },
+    [applyBridgeCaptureResult, showNotice]
+  )
+
   const handleSendPrompt = useCallback(
     async (opts: {
       promptText: string
       includeContext: boolean
       includeInstructions: boolean
       autoSend: boolean
+      autoCapture?: boolean
+      autoReplyReads?: boolean
     }): Promise<boolean> => {
       const target = getActiveBridgeTarget()
       if (!target) return false
+      stopWatching()
       setBridgeBusy(true)
       setBridgeErrors([])
       try {
+        let baselineDigest = ''
+        if (opts.autoSend && opts.autoCapture) {
+          const pre = await window.elixir
+            .captureFromTarget(target, { statusOnly: true })
+            .catch(() => null)
+          baselineDigest = pre?.responseDigest ?? ''
+        }
+
         const contextItems = opts.includeContext
           ? Array.from(selectedRanges.entries()).map(([relPath, lineRange]) => ({
               relPath,
@@ -484,6 +616,10 @@ export default function App() {
         }
         showNotice(res.sent ? `Sent ${res.charCount} chars to AI` : `Injected ${res.charCount} chars`)
         if (res.reason) setBridgeErrors([res.reason])
+
+        if (res.sent && opts.autoCapture) {
+          void watchAndCapture(target, baselineDigest, Boolean(opts.autoReplyReads), 0)
+        }
         return true
       } catch (err: unknown) {
         setBridgeErrors([err instanceof Error ? err.message : 'Prompt injection failed.'])
@@ -492,12 +628,13 @@ export default function App() {
         setBridgeBusy(false)
       }
     },
-    [getActiveBridgeTarget, selectedRanges, showNotice]
+    [getActiveBridgeTarget, selectedRanges, showNotice, stopWatching, watchAndCapture]
   )
 
   const handleCaptureAndStage = useCallback(async () => {
     const target = getActiveBridgeTarget()
     if (!target) return
+    stopWatching()
     setBridgeBusy(true)
     setBridgeErrors([])
     try {
@@ -508,7 +645,7 @@ export default function App() {
     } finally {
       setBridgeBusy(false)
     }
-  }, [applyBridgeCaptureResult, getActiveBridgeTarget])
+  }, [applyBridgeCaptureResult, getActiveBridgeTarget, stopWatching])
 
   const handlePasteAndStage = useCallback(async () => {
     setBridgeBusy(true)
@@ -534,7 +671,9 @@ export default function App() {
         promptText: `Here are the requested workspace results:\n\n${markdown}`,
         includeContext: false,
         includeInstructions: false,
-        autoSend
+        autoSend,
+        autoCapture: autoSend,
+        autoReplyReads: false
       })
       if (ok) setFollowUpMarkdown('')
     },
@@ -676,6 +815,8 @@ export default function App() {
                 isCdpTarget={Boolean(cdpTarget)}
                 selectedFileCount={selectedRanges.size}
                 busy={bridgeBusy}
+                watching={watching}
+                watchStatus={watchStatus}
                 limitWarning={limitWarning}
                 followUpMarkdown={followUpMarkdown}
                 bridgeErrors={bridgeErrors}
@@ -683,6 +824,7 @@ export default function App() {
                 onCaptureAndStage={handleCaptureAndStage}
                 onPasteAndStage={handlePasteAndStage}
                 onSendFollowUp={handleSendFollowUp}
+                onStopWatching={stopWatching}
                 onOpenCdpModal={() => setCdpModalOpen(true)}
                 onDismissAlerts={() => {
                   setLimitWarning(null)
@@ -762,10 +904,12 @@ export default function App() {
           adapters={adapters}
           attachedTarget={cdpTarget}
           onAttach={(target: CdpTargetDto, adapterId: string) => {
+            stopWatching()
             setCdpTarget({ wsUrl: target.webSocketDebuggerUrl, title: target.title, adapterId })
             showNotice(`Attached Chrome CDP: ${target.title}`)
           }}
           onDetach={() => {
+            stopWatching()
             setCdpTarget(null)
             showNotice('Detached Chrome CDP')
           }}

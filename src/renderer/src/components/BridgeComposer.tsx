@@ -4,7 +4,9 @@ import {
   Chrome,
   ClipboardPaste,
   Download,
-  Send
+  Loader2,
+  Send,
+  Square
 } from 'lucide-react'
 
 interface BridgeComposerProps {
@@ -12,6 +14,8 @@ interface BridgeComposerProps {
   isCdpTarget: boolean
   selectedFileCount: number
   busy: boolean
+  watching: boolean
+  watchStatus: string
   limitWarning: string | null
   followUpMarkdown: string
   bridgeErrors: string[]
@@ -20,10 +24,13 @@ interface BridgeComposerProps {
     includeContext: boolean
     includeInstructions: boolean
     autoSend: boolean
+    autoCapture: boolean
+    autoReplyReads: boolean
   }) => Promise<boolean>
   onCaptureAndStage: () => Promise<void>
   onPasteAndStage: () => Promise<void>
   onSendFollowUp: (markdown: string, autoSend: boolean) => Promise<void>
+  onStopWatching: () => void
   onOpenCdpModal: () => void
   onDismissAlerts: () => void
 }
@@ -33,6 +40,8 @@ export default function BridgeComposer({
   isCdpTarget,
   selectedFileCount,
   busy,
+  watching,
+  watchStatus,
   limitWarning,
   followUpMarkdown,
   bridgeErrors,
@@ -40,13 +49,16 @@ export default function BridgeComposer({
   onCaptureAndStage,
   onPasteAndStage,
   onSendFollowUp,
+  onStopWatching,
   onOpenCdpModal,
   onDismissAlerts
 }: BridgeComposerProps) {
   const [prompt, setPrompt] = useState('')
   const [includeContext, setIncludeContext] = useState(true)
   const [includeInstructions, setIncludeInstructions] = useState(true)
-  const [autoSend, setAutoSend] = useState(false)
+  const [autoSend, setAutoSend] = useState(true)
+  const [autoCapture, setAutoCapture] = useState(true)
+  const [autoReplyReads, setAutoReplyReads] = useState(true)
 
   const handleSubmit = async () => {
     if (!prompt.trim() && !(includeContext && selectedFileCount > 0)) return
@@ -54,7 +66,9 @@ export default function BridgeComposer({
       promptText: prompt,
       includeContext,
       includeInstructions,
-      autoSend
+      autoSend,
+      autoCapture,
+      autoReplyReads
     })
     if (ok) setPrompt('')
   }
@@ -86,6 +100,23 @@ export default function BridgeComposer({
           </div>
           <button type="button" onClick={onDismissAlerts} className="shrink-0 text-[10px] underline">
             Dismiss
+          </button>
+        </div>
+      )}
+
+      {watching && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
+          <div className="flex items-center gap-1.5">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-300" />
+            <span>{watchStatus || 'Watching AI response — will Capture & Stage when done...'}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onStopWatching}
+            className="flex shrink-0 items-center gap-1 rounded border border-emerald-400/30 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-100 hover:bg-emerald-500/30"
+          >
+            <Square className="h-2.5 w-2.5" />
+            <span>Stop</span>
           </button>
         </div>
       )}
@@ -150,6 +181,36 @@ export default function BridgeComposer({
             />
             <span>Auto-Send</span>
           </label>
+
+          {autoSend && (
+            <label
+              className="flex cursor-pointer items-center gap-1"
+              title="Automatically watch streaming and run Capture & Stage when AI finishes"
+            >
+              <input
+                type="checkbox"
+                checked={autoCapture}
+                onChange={(e) => setAutoCapture(e.target.checked)}
+                className="accent-emerald-400"
+              />
+              <span>Auto-Capture</span>
+            </label>
+          )}
+
+          {autoSend && autoCapture && (
+            <label
+              className="flex cursor-pointer items-center gap-1"
+              title="Automatically send requested read/search results back to AI (max 3 hops)"
+            >
+              <input
+                type="checkbox"
+                checked={autoReplyReads}
+                onChange={(e) => setAutoReplyReads(e.target.checked)}
+                className="accent-emerald-400"
+              />
+              <span>Auto-Reply</span>
+            </label>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
