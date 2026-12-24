@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-23 | Gemini (via webcode) | Section(s): 05 (Phase 3 Chunk 3.1 Shared Memory & Handoff Engine)
+- **Files:** `src/core/memory-store.ts`, `src/core/handoff-brief.ts`, `src/shared/ipc.ts`, `src/main/ipc/memory.ts`, `src/main/ipc/staging.ts`, `src/main/tabs/bridge-runner.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/SharedMemoryPanel.tsx`, `src/renderer/src/components/HandoffModal.tsx`, `src/renderer/src/components/BridgeComposer.tsx`, `src/renderer/src/components/WorkspacePane.tsx`, `src/renderer/src/App.tsx`, `tests/memory-handoff.test.ts`, `docs/*`
+- **Summary:**
+  - Implemented `JsonFileMemoryStore` (`.elixir-forge/memory/state.json` + append-only `events.jsonl` per ADR-003) and token-budgeted `buildHandoffBrief()` (< 750 tokens default with priority trimming that preserves Goal, Next Step, and Active Error).
+  - Wired `memory:*` & `handoff:build-brief` IPC plus automatic memory logging across Staging (`accept`/`reject`/`rollback`) and Bridge (`read`/`search`/`stage`/`limit_hit`).
+  - Added collapsible `SharedMemoryPanel` (Goal, Next Step, Active Error, Checklist, Decisions, Log), `HandoffModal` (editable brief preview, token meter, Copy Brief, one-click Switch & Inject), Top Header `Handoff` button, and rate-limit banner `Switch & Handoff ->` shortcut.
+- **Cross-Deps Impacted:** `05-memory-handoff` (`MemoryStore`, `TaskState`, `buildHandoffBrief`, `memory:*`/`handoff:build-brief` IPC) wired into `03-staging-diff` & `04-web-tab-bridge`.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 24/24 in 120ms, `build` passed) | Win 11 [ ] | GUI smoke test [ ] (user to test `npm run dev`)
+- **Next Step:** Smoke test Shared Memory + Handoff in `npm run dev` (restart required for new main-process IPC), commit Chunk 3.1, then start Phase 4 Chunk 4.1 (`06-api-router`).
+
 ### 2026-12-23 | Gemini (via webcode) | Section(s): 04 (Phase 2 Wrap-Up: AI Studio CDP + Auto-Capture/Reply)
 - **Files:** `adapters/ai-studio.json`, `adapters/qwen.json`, `adapters/glm.json`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/tabs.ts`, `src/main/tabs/bridge-runner.ts`, `src/renderer/src/components/CdpAttachModal.tsx`, `src/renderer/src/components/BridgeComposer.tsx`, `src/renderer/src/App.tsx`, `tests/dom-scripts.test.ts`, `docs/*`
 - **Summary:**

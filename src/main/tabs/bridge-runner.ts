@@ -20,6 +20,7 @@ import type {
   BridgeSendResultDto,
   BridgeTarget
 } from '@shared/ipc'
+import { getSharedMemoryStore } from '../ipc/memory'
 import { getSharedStagingQueue } from '../ipc/staging'
 import { getActiveWorkspaceRoot } from '../ipc/workspace'
 import { evalInCdpTarget } from './cdp-bridge'
@@ -259,11 +260,24 @@ export class BridgeRunner {
         : pageText
 
     const result = await this.processTextIntoWorkspace(combined, label)
+    const finalLimit = result.limitWarning ?? limitWarning
+    if (finalLimit) {
+      const root = getActiveWorkspaceRoot()
+      if (root) {
+        void getSharedMemoryStore()
+          .appendEvent(root, {
+            kind: 'limit_hit',
+            summary: `Possible rate limit on ${label} (${finalLimit})`,
+            source: label
+          })
+          .catch(() => {})
+      }
+    }
     return {
       ...result,
       isGenerating,
       responseDigest,
-      limitWarning: result.limitWarning ?? limitWarning
+      limitWarning: finalLimit
     }
   }
 
@@ -274,6 +288,7 @@ export class BridgeRunner {
     const parsed = parseElixirBlocks(rawText)
     const errors = [...parsed.errors]
     const stagedPaths: string[] = []
+    const readPaths: string[] = []
     const followUpSections: string[] = []
     let readCount = 0
     let searchCount = 0
@@ -317,6 +332,7 @@ export class BridgeRunner {
               followUpSections.push(`### \`${rel}\`\n_Blocked: sensitive file._`)
             } else {
               followUpSections.push(`### \`${file.relPath}\`\n\`\`\n${file.content}\n\`\``)
+              readPaths.push(file.relPath)
               readCount += 1
             }
           } catch (err: unknown) {
@@ -384,6 +400,40 @@ export class BridgeRunner {
             `${cmd.relPath}: ${err instanceof Error ? err.message : 'Failed to stage patch'}`
           )
         }
+      }
+    }
+
+    if (root && (readPaths.length > 0 || stagedPaths.length > 0 || searchCount > 0)) {
+      const mem = getSharedMemoryStore()
+      if (readPaths.length > 0) {
+        await mem.recordFiles(root, 'recent', readPaths, sourceLabel).catch(() => {})
+        await mem
+          .appendEvent(root, {
+            kind: 'read',
+            summary: `Read ${readPaths.length} file(s): ${readPaths.slice(0, 4).join(', ')}`,
+            files: readPaths,
+            source: sourceLabel
+          })
+          .catch(() => {})
+      }
+      if (searchCount > 0) {
+        await mem
+          .appendEvent(root, {
+            kind: 'search',
+            summary: `Executed ${searchCount} workspace search(es)`,
+            source: sourceLabel
+          })
+          .catch(() => {})
+      }
+      if (stagedPaths.length > 0) {
+        await mem
+          .appendEvent(root, {
+            kind: 'stage',
+            summary: `Staged ${stagedPaths.length} edit(s): ${stagedPaths.join(', ')}`,
+            files: stagedPaths,
+            source: sourceLabel
+          })
+          .catch(() => {})
       }
     }
 

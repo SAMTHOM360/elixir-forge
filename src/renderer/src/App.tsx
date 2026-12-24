@@ -14,8 +14,10 @@ import type {
   CdpTargetDto,
   CheckpointSummaryDto,
   CreateCustomAdapterInputDto,
+  MemorySnapshotDto,
   PendingEditDto,
   SiteAdapterDto,
+  TaskMetaPatchDto,
   WorkspaceFileResult,
   WorkspaceTreeResult
 } from '@shared/ipc'
@@ -27,7 +29,9 @@ import FilePreviewPane, {
   removeLineRangeToken,
   type NumericLineRange
 } from './components/FilePreviewPane'
+import HandoffModal from './components/HandoffModal'
 import NewTabModal from './components/NewTabModal'
+import SharedMemoryPanel from './components/SharedMemoryPanel'
 import StagingPane from './components/StagingPane'
 import WebTabsViewport, { WebTabStrip } from './components/WebTabsPane'
 import WorkspacePane from './components/WorkspacePane'
@@ -73,6 +77,10 @@ export default function App() {
   const [bridgeErrors, setBridgeErrors] = useState<string[]>([])
   const watchSessionRef = useRef<number>(0)
 
+  const [memorySnapshot, setMemorySnapshot] = useState<MemorySnapshotDto | null>(null)
+  const [memoryBusy, setMemoryBusy] = useState<boolean>(false)
+  const [handoffModalOpen, setHandoffModalOpen] = useState<boolean>(false)
+
   const stopWatching = useCallback(() => {
     watchSessionRef.current += 1
     setWatching(false)
@@ -117,6 +125,15 @@ export default function App() {
     }, 3200)
   }, [])
 
+  const refreshMemory = useCallback(async () => {
+    try {
+      const snap = await window.elixir.getMemorySnapshot(30)
+      setMemorySnapshot(snap)
+    } catch {
+      // No workspace open yet.
+    }
+  }, [])
+
   const refreshStagingAndCheckpoints = useCallback(async () => {
     try {
       const [staged, cps] = await Promise.all([
@@ -126,10 +143,11 @@ export default function App() {
       setPendingEdits(staged)
       setCheckpoints(cps)
       setActiveEditId((prev) => (prev && staged.some((e) => e.id === prev) ? prev : null))
+      await refreshMemory()
     } catch (err: unknown) {
       setStagingError(err instanceof Error ? err.message : 'Failed to load staging state.')
     }
-  }, [])
+  }, [refreshMemory])
 
   const refreshTree = useCallback(async () => {
     setWsLoading(true)
@@ -456,7 +474,10 @@ export default function App() {
         await refreshStagingAndCheckpoints()
         showNotice(`Staged ${res.stagedPaths.length} edit(s) into Staging Diff`)
       } else if (res.readCount > 0 || res.searchCount > 0) {
+        await refreshMemory()
         showNotice(`Executed ${res.readCount} read(s), ${res.searchCount} search(es)`)
+      } else if (res.limitWarning) {
+        await refreshMemory()
       } else if (res.errors.length === 0) {
         showNotice(
           res.isGenerating
@@ -465,7 +486,7 @@ export default function App() {
         )
       }
     },
-    [refreshStagingAndCheckpoints, showNotice]
+    [refreshMemory, refreshStagingAndCheckpoints, showNotice]
   )
 
   const watchAndCapture = useCallback(
@@ -680,14 +701,85 @@ export default function App() {
     [handleSendPrompt]
   )
 
+  const runMemoryOp = useCallback(async (op: () => Promise<MemorySnapshotDto>) => {
+    setMemoryBusy(true)
+    try {
+      const snap = await op()
+      setMemorySnapshot(snap)
+    } finally {
+      setMemoryBusy(false)
+    }
+  }, [])
+
   const activeEdit = activeEditId ? pendingEdits.find((e) => e.id === activeEditId) ?? null : null
-  const showingOverlay = Boolean(activeEdit || previewFile || newTabModalOpen || cdpModalOpen)
+  const showingOverlay = Boolean(
+    activeEdit || previewFile || newTabModalOpen || cdpModalOpen || handoffModalOpen
+  )
   const activeTabObj = activeTabId ? tabs.find((t) => t.id === activeTabId) ?? null : null
   const activeTargetLabel = cdpTarget
     ? `CDP: ${cdpTarget.title.slice(0, 26)}`
     : activeTabObj
       ? `Tab: ${activeTabObj.label}`
       : null
+
+  const handleSwitchAndInjectHandoff = useCallback(
+    async (opts: {
+      target: { kind: 'tab'; tabId: string } | { kind: 'cdp' }
+      toLabel: string
+      briefText: string
+      includeInstructions: boolean
+      autoSend: boolean
+    }) => {
+      stopWatching()
+      let bridgeTarget: BridgeTarget
+      if (opts.target.kind === 'tab') {
+        setCdpTarget(null)
+        setActiveEditId(null)
+        setPreviewFile(null)
+        const snap = await window.elixir.activateTab(opts.target.tabId)
+        setTabs(snap.tabs)
+        setActiveTabId(snap.activeTabId)
+        bridgeTarget = { kind: 'tab', tabId: opts.target.tabId }
+      } else if (cdpTarget) {
+        setActiveEditId(null)
+        setPreviewFile(null)
+        bridgeTarget = {
+          kind: 'cdp',
+          wsUrl: cdpTarget.wsUrl,
+          adapterId: cdpTarget.adapterId,
+          label: cdpTarget.title
+        }
+      } else {
+        throw new Error('No Chrome CDP target attached.')
+      }
+
+      await window.elixir
+        .logMemoryEvent({
+          kind: 'handoff',
+          summary: `Handoff ${activeTargetLabel ?? 'previous'} -> ${opts.toLabel}`,
+          source: opts.toLabel
+        })
+        .catch(() => {})
+      await window.elixir
+        .updateMemoryMeta({ lastSource: opts.toLabel })
+        .then(setMemorySnapshot)
+        .catch(() => {})
+
+      const res = await window.elixir.sendPromptToTarget({
+        target: bridgeTarget,
+        promptText: opts.briefText,
+        contextItems: [],
+        includeInstructions: opts.includeInstructions,
+        autoSend: opts.autoSend
+      })
+      if (!res.ok) {
+        throw new Error(res.reason || 'Failed to inject Handoff Brief (tab may still be loading).')
+      }
+      setLimitWarning(null)
+      showNotice(`Handed off to ${opts.toLabel}`)
+    },
+    [activeTargetLabel, cdpTarget, showNotice, stopWatching]
+  )
 
   return (
     <div className="flex h-full w-full flex-col bg-forge-bg text-slate-200">
@@ -711,9 +803,13 @@ export default function App() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled
-            className="flex items-center gap-1.5 rounded-md border border-forge-border bg-forge-elevated/70 px-2.5 py-1 text-xs text-slate-400"
-            title="Handoff Engine arrives in Phase 3"
+            onClick={() => setHandoffModalOpen(true)}
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+              limitWarning
+                ? 'border-amber-400/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                : 'border-forge-border bg-forge-elevated text-slate-200 hover:border-indigo-400/40 hover:text-white'
+            }`}
+            title="Open Cross-AI Handoff Brief & Switch Target"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
             <span>Handoff</span>
@@ -748,6 +844,25 @@ export default function App() {
           onClearSelection={() => setSelectedRanges(new Map())}
           onCopyContext={() => handleCopyContext()}
           onPreviewFile={(rel, line) => void handlePreviewFile(rel, line)}
+          bottomSlot={
+            <SharedMemoryPanel
+              hasWorkspace={Boolean(workspace)}
+              snapshot={memorySnapshot}
+              busy={memoryBusy}
+              onUpdateMeta={(patch: TaskMetaPatchDto) =>
+                runMemoryOp(() => window.elixir.updateMemoryMeta(patch))
+              }
+              onAddChecklist={(text) => runMemoryOp(() => window.elixir.addChecklistItem(text))}
+              onToggleChecklist={(id) => runMemoryOp(() => window.elixir.toggleChecklistItem(id))}
+              onRemoveChecklist={(id) => runMemoryOp(() => window.elixir.removeChecklistItem(id))}
+              onAddDecision={(text) =>
+                runMemoryOp(() => window.elixir.addDecision(text, activeTargetLabel ?? undefined))
+              }
+              onRemoveDecision={(id) => runMemoryOp(() => window.elixir.removeDecision(id))}
+              onReset={() => runMemoryOp(() => window.elixir.resetMemory())}
+              onOpenHandoff={() => setHandoffModalOpen(true)}
+            />
+          }
         />
 
         {/* Center Panel: Live Isolated Web-AI Tabs / Monaco Diff / Preview */}
@@ -826,6 +941,7 @@ export default function App() {
                 onSendFollowUp={handleSendFollowUp}
                 onStopWatching={stopWatching}
                 onOpenCdpModal={() => setCdpModalOpen(true)}
+                onOpenHandoff={() => setHandoffModalOpen(true)}
                 onDismissAlerts={() => {
                   setLimitWarning(null)
                   setBridgeErrors([])
@@ -914,6 +1030,18 @@ export default function App() {
             showNotice('Detached Chrome CDP')
           }}
           onClose={() => setCdpModalOpen(false)}
+        />
+      )}
+
+      {handoffModalOpen && (
+        <HandoffModal
+          hasWorkspace={Boolean(workspace)}
+          tabs={tabs}
+          activeTabId={activeTabId}
+          cdpTarget={cdpTarget}
+          fromSource={activeTargetLabel}
+          onSwitchAndInject={handleSwitchAndInjectHandoff}
+          onClose={() => setHandoffModalOpen(false)}
         />
       )}
     </div>

@@ -16,7 +16,12 @@ import {
   type CreateCustomAdapterInputDto,
   type CreateTabInputDto,
   type ElixirApi,
+  type HandoffBriefDto,
+  type HandoffBriefRequestDto,
+  type MemoryEventKindDto,
+  type MemorySnapshotDto,
   type PendingEditDto,
+  type TaskMetaPatchDto,
   type RestoreCheckpointResultDto,
   type SiteAdapterDto,
   type StageEditInput,
@@ -96,7 +101,30 @@ const api: ElixirApi = {
   ): Promise<BridgeCaptureResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_CAPTURE_STAGE, target, options),
   parseTextAndStage: (rawText: string, source?: string): Promise<BridgeCaptureResultDto> =>
-    ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_PARSE_TEXT_STAGE, rawText, source)
+    ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_PARSE_TEXT_STAGE, rawText, source),
+  getMemorySnapshot: (eventLimit?: number): Promise<MemorySnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_GET_SNAPSHOT, eventLimit),
+  updateMemoryMeta: (patch: TaskMetaPatchDto): Promise<MemorySnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_UPDATE_META, patch),
+  addChecklistItem: (text: string): Promise<MemorySnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_ADD_CHECKLIST, text),
+  toggleChecklistItem: (id: string): Promise<MemorySnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_TOGGLE_CHECKLIST, id),
+  removeChecklistItem: (id: string): Promise<MemorySnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_REMOVE_CHECKLIST, id),
+  addDecision: (text: string, source?: string): Promise<MemorySnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_ADD_DECISION, text, source),
+  removeDecision: (id: string): Promise<MemorySnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_REMOVE_DECISION, id),
+  logMemoryEvent: (input: {
+    kind: MemoryEventKindDto
+    summary: string
+    files?: string[]
+    source?: string
+  }): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_LOG_EVENT, input),
+  resetMemory: (): Promise<MemorySnapshotDto> => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_RESET),
+  buildHandoffBrief: (options?: HandoffBriefRequestDto): Promise<HandoffBriefDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.HANDOFF_BUILD_BRIEF, options)
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

@@ -28,7 +28,17 @@ export const IPC_CHANNELS = {
   CDP_LIST_TARGETS: 'cdp:list-targets',
   BRIDGE_SEND_PROMPT: 'bridge:send-prompt',
   BRIDGE_CAPTURE_STAGE: 'bridge:capture-stage',
-  BRIDGE_PARSE_TEXT_STAGE: 'bridge:parse-text-stage'
+  BRIDGE_PARSE_TEXT_STAGE: 'bridge:parse-text-stage',
+  MEMORY_GET_SNAPSHOT: 'memory:get-snapshot',
+  MEMORY_UPDATE_META: 'memory:update-meta',
+  MEMORY_ADD_CHECKLIST: 'memory:add-checklist',
+  MEMORY_TOGGLE_CHECKLIST: 'memory:toggle-checklist',
+  MEMORY_REMOVE_CHECKLIST: 'memory:remove-checklist',
+  MEMORY_ADD_DECISION: 'memory:add-decision',
+  MEMORY_REMOVE_DECISION: 'memory:remove-decision',
+  MEMORY_LOG_EVENT: 'memory:log-event',
+  MEMORY_RESET: 'memory:reset',
+  HANDOFF_BUILD_BRIEF: 'handoff:build-brief'
 } as const
 
 export interface AppInfo {
@@ -237,6 +247,80 @@ export interface BridgeCaptureResultDto {
   errors: string[]
 }
 
+export type MemoryEventKindDto =
+  | 'read'
+  | 'search'
+  | 'stage'
+  | 'accept'
+  | 'reject'
+  | 'rollback'
+  | 'error'
+  | 'decision'
+  | 'handoff'
+  | 'limit_hit'
+  | 'note'
+
+export interface ChecklistItemDto {
+  id: string
+  text: string
+  done: boolean
+  updatedAt: string
+}
+
+export interface DecisionEntryDto {
+  id: string
+  text: string
+  source?: string
+  createdAt: string
+}
+
+export interface MemoryEventDto {
+  id: string
+  kind: MemoryEventKindDto
+  summary: string
+  files?: string[]
+  source?: string
+  createdAt: string
+}
+
+export interface TaskStateDto {
+  schemaVersion: 1
+  goal: string
+  nextStep: string
+  activeError: string
+  lastSource: string
+  checklist: ChecklistItemDto[]
+  decisions: DecisionEntryDto[]
+  recentFiles: string[]
+  touchedFiles: string[]
+  updatedAt: string
+}
+
+export interface TaskMetaPatchDto {
+  goal?: string
+  nextStep?: string
+  activeError?: string
+  lastSource?: string
+}
+
+export interface MemorySnapshotDto {
+  state: TaskStateDto
+  events: MemoryEventDto[]
+}
+
+export interface HandoffBriefRequestDto {
+  fromSource?: string
+  toTarget?: string
+  maxTokens?: number
+  includeResumeInstruction?: boolean
+}
+
+export interface HandoffBriefDto {
+  markdown: string
+  tokenEstimate: number
+  truncated: boolean
+}
+
 export interface ElixirApi {
   getAppInfo: () => Promise<AppInfo>
   pickFolder: () => Promise<WorkspaceInfo | null>
@@ -271,4 +355,14 @@ export interface ElixirApi {
     options?: BridgeCaptureOptionsDto
   ) => Promise<BridgeCaptureResultDto>
   parseTextAndStage: (rawText: string, source?: string) => Promise<BridgeCaptureResultDto>
+  getMemorySnapshot: (eventLimit?: number) => Promise<MemorySnapshotDto>
+  updateMemoryMeta: (patch: TaskMetaPatchDto) => Promise<MemorySnapshotDto>
+  addChecklistItem: (text: string) => Promise<MemorySnapshotDto>
+  toggleChecklistItem: (id: string) => Promise<MemorySnapshotDto>
+  removeChecklistItem: (id: string) => Promise<MemorySnapshotDto>
+  addDecision: (text: string, source?: string) => Promise<MemorySnapshotDto>
+  removeDecision: (id: string) => Promise<MemorySnapshotDto>
+  logMemoryEvent: (input: { kind: MemoryEventKindDto; summary: string; files?: string[]; source?: string }) => Promise<void>
+  resetMemory: () => Promise<MemorySnapshotDto>
+  buildHandoffBrief: (options?: HandoffBriefRequestDto) => Promise<HandoffBriefDto>
 }

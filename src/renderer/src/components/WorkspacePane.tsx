@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
@@ -29,6 +29,7 @@ interface WorkspacePaneProps {
   onClearSelection: () => void
   onCopyContext: () => Promise<void>
   onPreviewFile: (relPath: string, jumpToLine?: number) => void
+  bottomSlot?: ReactNode
 }
 
 function formatTokens(tokens: number): string {
@@ -75,7 +76,8 @@ export default function WorkspacePane({
   onRemoveRangeToken,
   onClearSelection,
   onCopyContext,
-  onPreviewFile
+  onPreviewFile,
+  bottomSlot
 }: WorkspacePaneProps) {
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(() => new Set(['src', 'docs']))
   const [filter, setFilter] = useState('')
@@ -389,6 +391,7 @@ export default function WorkspacePane({
           </p>
         )}
       </div>
+      {bottomSlot}
     </aside>
   )
 }

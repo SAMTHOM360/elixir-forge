@@ -32,6 +32,7 @@ interface BridgeComposerProps {
   onSendFollowUp: (markdown: string, autoSend: boolean) => Promise<void>
   onStopWatching: () => void
   onOpenCdpModal: () => void
+  onOpenHandoff: () => void
   onDismissAlerts: () => void
 }
 
@@ -51,6 +52,7 @@ export default function BridgeComposer({
   onSendFollowUp,
   onStopWatching,
   onOpenCdpModal,
+  onOpenHandoff,
   onDismissAlerts
 }: BridgeComposerProps) {
   const [prompt, setPrompt] = useState('')
@@ -85,9 +87,18 @@ export default function BridgeComposer({
               another account tab or Chrome CDP!
             </span>
           </div>
-          <button type="button" onClick={onDismissAlerts} className="text-[10px] underline">
-            Dismiss
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenHandoff}
+              className="rounded bg-amber-500/25 px-2 py-0.5 text-[10px] font-medium text-amber-100 ring-1 ring-amber-400/35 hover:bg-amber-500/35"
+            >
+              Switch &amp; Handoff &rarr;
+            </button>
+            <button type="button" onClick={onDismissAlerts} className="text-[10px] underline">
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 

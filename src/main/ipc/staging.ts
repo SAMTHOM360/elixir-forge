@@ -9,6 +9,7 @@ import {
   type RestoreCheckpointResultDto,
   type StageEditInput
 } from '@shared/ipc'
+import { getSharedMemoryStore } from './memory'
 import { getActiveWorkspaceRoot } from './workspace'
 
 const queue = new StagingQueue()
@@ -64,18 +65,42 @@ export function registerStagingIpcHandlers(): void {
   )
 
   ipcMain.handle(IPC_CHANNELS.STAGING_REJECT, (_event, id: string): boolean => {
-    return queue.reject(id)
+    const ok = queue.reject(id)
+    const root = getActiveWorkspaceRoot()
+    if (ok && root) {
+      void getSharedMemoryStore()
+        .appendEvent(root, { kind: 'reject', summary: `Rejected staged edit ${id}` })
+        .catch(() => {})
+    }
+    return ok
   })
 
   ipcMain.handle(IPC_CHANNELS.STAGING_REJECT_ALL, (): number => {
-    return queue.rejectAll()
+    const count = queue.rejectAll()
+    const root = getActiveWorkspaceRoot()
+    if (count > 0 && root) {
+      void getSharedMemoryStore()
+        .appendEvent(root, { kind: 'reject', summary: `Rejected ${count} staged edit(s)` })
+        .catch(() => {})
+    }
+    return count
   })
 
   ipcMain.handle(
     IPC_CHANNELS.STAGING_ACCEPT,
     async (_event, ids: string[]): Promise<AcceptEditsResultDto> => {
       const root = requireRoot()
-      return queue.accept(root, ids, checkpoints)
+      const res = await queue.accept(root, ids, checkpoints)
+      const mem = getSharedMemoryStore()
+      await mem.recordFiles(root, 'touched', res.applied).catch(() => {})
+      await mem
+        .appendEvent(root, {
+          kind: 'accept',
+          summary: `Applied ${res.applied.length} edit(s): ${res.applied.join(', ')}`,
+          files: res.applied
+        })
+        .catch(() => {})
+      return res
     }
   )
 
@@ -88,7 +113,16 @@ export function registerStagingIpcHandlers(): void {
     IPC_CHANNELS.CHECKPOINT_RESTORE,
     async (_event, checkpointId: string): Promise<RestoreCheckpointResultDto> => {
       const root = requireRoot()
-      return checkpoints.restore(root, checkpointId)
+      const res = await checkpoints.restore(root, checkpointId)
+      const files = [...res.restored, ...res.removed]
+      await getSharedMemoryStore()
+        .appendEvent(root, {
+          kind: 'rollback',
+          summary: `Rolled back ${checkpointId} (${res.restored.length} restored, ${res.removed.length} removed)`,
+          files
+        })
+        .catch(() => {})
+      return res
     }
   )
 }
