@@ -1,11 +1,11 @@
 # ElixirForge — Live Status Dashboard
 
-- **Project Stage:** Phase 3 — Shared Memory & Cross-AI Handoff Engine (Phase 2 wrapped for Draft 1)
+- **Project Stage:** Phase 4 — Free API Router, Terminal Guard & Draft 1 Completion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
-- **Last Updated:** 2026-12-23
-- **Last Working State:** Phase 3 Chunk 3.1 (`05-memory-handoff`) built & verified (`typecheck`, `npm test` 24/24, `build` exited 0). Added `JsonFileMemoryStore` (`.elixir-forge/memory/`), `< 750`-token `buildHandoffBrief()`, automatic read/search/stage/accept/reject/rollback/limit_hit logging, `SharedMemoryPanel`, and `HandoffModal`.
-- **Active Task:** Visually verify Shared Memory + Cross-AI Handoff flow in `npm run dev`, then commit Chunk 3.1 and move to Phase 4.
-- **Next Immediate Step:** Phase 4 Chunk 4.1 (`06-api-router`: OpenAI-compatible free-tier API router, OmniRoute preset, ordered fallback chain, and brief compression hook).
+- **Last Updated:** 2026-12-24
+- **Last Working State:** Phase 4 Chunk 4.1 (`06-api-router`) built & verified (`typecheck`, `npm test` 29/29, `build` exited 0). Added `ApiRouter` (`src/core/api-router.ts`), `safeStorage`-encrypted `userData/providers.json` IPC (`src/main/ipc/providers.ts`), OmniRoute + free-tier presets, `ProvidersModal`, and `Tighten (API)` + API fallback indicator in `HandoffModal`.
+- **Active Task:** Build Phase 4 Chunk 4.2 (`06-api-router` streaming/tool-calling API fallback chat panel) and Section `07-terminal-safety` (`xterm.js` + `CommandGuard`) to complete Draft 1.
+- **Next Immediate Step:** Implement Phase 4 Chunk 4.2 (`src/core/api-agent.ts` + in-app API Fallback Chat pane wired to Staging Diff & Shared Memory) or Section `07-terminal-safety`.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -16,8 +16,8 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[x]` | P2 | GUI Verified (Claude+AI Studio) | - | Gemini |
-| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[~]` | P3 | Tests+Build OK | - | Gemini |
-| 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[ ]` | P4 | - | - | - |
+| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[x]` | P3 | Smoke Tested + API Hook OK | - | Gemini |
+| 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[~]` | P4 | Tests+Build OK (4.1) | - | Gemini |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[ ]` | P1/P4 | - | - | - |
 | 08 | Packaging & CI (`docs/sections/08-packaging-ci.md`) | `[ ]` | P2/P4 | - | - | - |
 

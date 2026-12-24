@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-24 | Gemini (via webcode) | Section(s): 05, 06 (Phase 4 Chunk 4.1 Free API Router + OmniRoute + Brief Compression)
+- **Files:** `src/core/api-router.ts`, `src/main/ipc/providers.ts`, `src/shared/ipc.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/ProvidersModal.tsx`, `src/renderer/src/components/HandoffModal.tsx`, `src/renderer/src/App.tsx`, `tests/api-router.test.ts`, `docs/*`
+- **Summary:**
+  - Built pure-TS `ApiRouter` with OpenAI-compatible presets (`OmniRoute` at `http://127.0.0.1:20128/v1`, Gemini, OpenRouter `openrouter/free`, Groq, GLM, Custom), ordered fallback chain (`429`/quota/timeout/`5xx` -> next provider), `listModels()`, `err.cause` unwrapping, per-provider usage counters, and `compressHandoffBrief()`/`compressErrorLog()` helpers.
+  - Persisted provider configs in Electron `userData/providers.json` with `safeStorage` key encryption (never inside workspace `.elixir-forge/`), and wired `providers:*` IPC + `ProvidersModal` (`API Router` header button + `Fetch Models`).
+  - Completed the remaining Section 05 hooks in `HandoffModal` (`Tighten (API)` brief compressor + `API Fallback` quick-launch badge).
+- **Cross-Deps Impacted:** `06-api-router` (`ApiRouter`, `PROVIDER_PRESETS`, `providers:*` IPC) -> `05-memory-handoff` (`HandoffModal`) & `01-shell-ui` (`ProvidersModal`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 30/30, `build` passed; live OpenRouter GUI test OK) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Build Phase 4 Chunk 4.2 (`src/core/api-agent.ts` + in-app API Fallback Chat pane wired to Staging Diff & Shared Memory).
+
 ### 2026-12-23 | Gemini (via webcode) | Section(s): 05 (Phase 3 Chunk 3.1 Shared Memory & Handoff Engine)
 - **Files:** `src/core/memory-store.ts`, `src/core/handoff-brief.ts`, `src/shared/ipc.ts`, `src/main/ipc/memory.ts`, `src/main/ipc/staging.ts`, `src/main/tabs/bridge-runner.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/SharedMemoryPanel.tsx`, `src/renderer/src/components/HandoffModal.tsx`, `src/renderer/src/components/BridgeComposer.tsx`, `src/renderer/src/components/WorkspacePane.tsx`, `src/renderer/src/App.tsx`, `tests/memory-handoff.test.ts`, `docs/*`
 - **Summary:**

@@ -1,6 +1,6 @@
 # Section 05 — Shared Memory & Cross-AI Handoff Engine
 
-- **Status:** `[~]` In progress (Chunk 3.1 core + IPC + SharedMemoryPanel + HandoffModal + tests done; live GUI verification pending)
+- **Status:** `[x]` Draft 1 complete (Phase 3 core + UI + Phase 4 API fallback & brief compression hook wired)
 - **Phase:** P3
 - **Files Owned:** `src/core/memory-store.ts`, `src/core/handoff-brief.ts`, `src/main/ipc/memory.ts`, `src/renderer/src/components/SharedMemoryPanel.tsx`, `src/renderer/src/components/HandoffModal.tsx`
 - **Depends On:** `02-workspace-jail`, `03-staging-diff`, `04-web-tab-bridge`, `06-api-router` (optional compressor)
@@ -14,8 +14,8 @@ Keep project goals, completed steps, decisions, changed files, and last errors *
 - [x] Editable Task Goal, Checklist, Key Decisions, Active Errors panel (`SharedMemoryPanel.tsx`)
 - [x] Automatic log of applied/rejected/rolled-back diffs, reads, searches, and limit hits (`staging.ts` + `bridge-runner.ts`)
 - [x] Rate-limit banner detection (adapter `limitKeywords`) + **"Switch & Handoff ->"** button (`BridgeComposer.tsx`)
-- [~] Handoff modal showing available next tabs/accounts & Chrome CDP (`HandoffModal.tsx`; API fallback options arrive in Phase 4)
-- [~] Compact token-budgeted **Handoff Brief** generator (< 750 tokens default; optional free-API summarization hook arrives in Phase 4)
+- [x] Handoff modal showing available next tabs/accounts, Chrome CDP, & API fallback count (`HandoffModal.tsx`)
+- [x] Compact token-budgeted **Handoff Brief** generator (< 750 tokens default + `Tighten (API)` hook via `06-api-router`)
 - [x] One-click switch tab + inject Handoff Brief (plus Copy Brief fallback)
 
 ## Open Issues / Notes

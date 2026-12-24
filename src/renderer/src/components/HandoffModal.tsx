@@ -7,7 +7,9 @@ import {
   Copy,
   RefreshCw,
   Send,
-  X
+  Sparkles,
+  X,
+  Zap
 } from 'lucide-react'
 import type { BrowserTabDto } from '@shared/ipc'
 
@@ -17,6 +19,8 @@ interface HandoffModalProps {
   activeTabId: string | null
   cdpTarget: { wsUrl: string; title: string; adapterId: string } | null
   fromSource: string | null
+  readyApiCount: number
+  onOpenProviders: () => void
   onSwitchAndInject: (opts: {
     target: { kind: 'tab'; tabId: string } | { kind: 'cdp' }
     toLabel: string
@@ -33,6 +37,8 @@ export default function HandoffModal({
   activeTabId,
   cdpTarget,
   fromSource,
+  readyApiCount,
+  onOpenProviders,
   onSwitchAndInject,
   onClose
 }: HandoffModalProps) {
@@ -48,6 +54,7 @@ export default function HandoffModal({
   const [truncated, setTruncated] = useState<boolean>(false)
   const [loading, setLoading] = useState<boolean>(false)
   const [busy, setBusy] = useState<boolean>(false)
+  const [compressing, setCompressing] = useState<boolean>(false)
   const [copied, setCopied] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const [includeInstructions, setIncludeInstructions] = useState<boolean>(true)
@@ -89,6 +96,25 @@ export default function HandoffModal({
   useEffect(() => {
     void regenerateBrief()
   }, [regenerateBrief])
+
+  const handleCompressWithApi = async () => {
+    if (!briefText.trim() || compressing) return
+    setCompressing(true)
+    setError(null)
+    try {
+      const res = await window.elixir.compressBriefWithApi(briefText, 450)
+      if (!res.ok || !res.content.trim()) {
+        setError(res.error || 'API compression failed.')
+        return
+      }
+      setBriefText(res.content.trim())
+      setTruncated(false)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'API compression failed.')
+    } finally {
+      setCompressing(false)
+    }
+  }
 
   const handleCopy = async () => {
     if (!briefText.trim()) return
@@ -192,6 +218,20 @@ export default function HandoffModal({
                     <span>CDP: {cdpTarget.title.slice(0, 22)}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose()
+                    onOpenProviders()
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200 transition hover:bg-amber-500/20"
+                  title="Configure OmniRoute / Gemini / OpenRouter / Groq fallback chain"
+                >
+                  <Zap className="h-3 w-3 text-amber-300" />
+                  <span>
+                    {readyApiCount > 0 ? `API Fallback (${readyApiCount} ready)` : 'Setup API Fallback'}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -213,6 +253,20 @@ export default function HandoffModal({
                 >
                   ~{liveTokens || tokenEstimate} / 750 tok
                 </span>
+                <button
+                  type="button"
+                  disabled={compressing || readyApiCount === 0 || !briefText.trim()}
+                  onClick={() => void handleCompressWithApi()}
+                  className="flex items-center gap-1 rounded border border-forge-border bg-forge-elevated px-1.5 py-0.5 text-[10px] text-indigo-200 hover:border-indigo-400/40 disabled:opacity-40"
+                  title={
+                    readyApiCount > 0
+                      ? 'Tighten this Handoff Brief using your configured free API router'
+                      : 'Configure an API provider first'
+                  }
+                >
+                  <Sparkles className={`h-2.5 w-2.5 ${compressing ? 'animate-pulse' : ''}`} />
+                  <span>{compressing ? 'Tightening...' : 'Tighten (API)'}</span>
+                </button>
                 <button
                   type="button"
                   disabled={loading}

@@ -4,7 +4,8 @@ import {
   ChevronDown,
   ChevronUp,
   Sparkles,
-  Terminal
+  Terminal,
+  Zap
 } from 'lucide-react'
 import type {
   AppInfo,
@@ -31,6 +32,7 @@ import FilePreviewPane, {
 } from './components/FilePreviewPane'
 import HandoffModal from './components/HandoffModal'
 import NewTabModal from './components/NewTabModal'
+import ProvidersModal from './components/ProvidersModal'
 import SharedMemoryPanel from './components/SharedMemoryPanel'
 import StagingPane from './components/StagingPane'
 import WebTabsViewport, { WebTabStrip } from './components/WebTabsPane'
@@ -80,6 +82,8 @@ export default function App() {
   const [memorySnapshot, setMemorySnapshot] = useState<MemorySnapshotDto | null>(null)
   const [memoryBusy, setMemoryBusy] = useState<boolean>(false)
   const [handoffModalOpen, setHandoffModalOpen] = useState<boolean>(false)
+  const [providersModalOpen, setProvidersModalOpen] = useState<boolean>(false)
+  const [readyApiCount, setReadyApiCount] = useState<number>(0)
 
   const stopWatching = useCallback(() => {
     watchSessionRef.current += 1
@@ -98,12 +102,20 @@ export default function App() {
       })
       .catch(() => {})
 
-    Promise.all([window.elixir.listAdapters(), window.elixir.listTabs()])
-      .then(([adRes, tabSnap]) => {
+    Promise.all([
+      window.elixir.listAdapters(),
+      window.elixir.listTabs(),
+      window.elixir.listProviders()
+    ])
+      .then(([adRes, tabSnap, provRes]) => {
         if (!mounted) return
         setAdapters(adRes.adapters)
         setTabs(tabSnap.tabs)
         setActiveTabId(tabSnap.activeTabId)
+        const ready = provRes.providers.filter(
+          (p) => p.enabled && p.baseUrl.trim() && p.model.trim() && (!p.requiresKey || p.hasApiKey)
+        ).length
+        setReadyApiCount(ready)
       })
       .catch(() => {})
 
@@ -713,7 +725,12 @@ export default function App() {
 
   const activeEdit = activeEditId ? pendingEdits.find((e) => e.id === activeEditId) ?? null : null
   const showingOverlay = Boolean(
-    activeEdit || previewFile || newTabModalOpen || cdpModalOpen || handoffModalOpen
+    activeEdit ||
+      previewFile ||
+      newTabModalOpen ||
+      cdpModalOpen ||
+      handoffModalOpen ||
+      providersModalOpen
   )
   const activeTabObj = activeTabId ? tabs.find((t) => t.id === activeTabId) ?? null : null
   const activeTargetLabel = cdpTarget
@@ -801,6 +818,19 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setProvidersModalOpen(true)}
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+              readyApiCount > 0
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                : 'border-forge-border bg-forge-elevated text-slate-200 hover:border-indigo-400/40 hover:text-white'
+            }`}
+            title="Configure free-tier OpenAI-compatible API fallback chain (OmniRoute, Gemini, OpenRouter, Groq)"
+          >
+            <Zap className="h-3.5 w-3.5 text-amber-300" />
+            <span>{readyApiCount > 0 ? `API (${readyApiCount})` : 'API Router'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setHandoffModalOpen(true)}
@@ -1040,8 +1070,17 @@ export default function App() {
           activeTabId={activeTabId}
           cdpTarget={cdpTarget}
           fromSource={activeTargetLabel}
+          readyApiCount={readyApiCount}
+          onOpenProviders={() => setProvidersModalOpen(true)}
           onSwitchAndInject={handleSwitchAndInjectHandoff}
           onClose={() => setHandoffModalOpen(false)}
+        />
+      )}
+
+      {providersModalOpen && (
+        <ProvidersModal
+          onProvidersChanged={setReadyApiCount}
+          onClose={() => setProvidersModalOpen(false)}
         />
       )}
     </div>

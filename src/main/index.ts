@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { IPC_CHANNELS, type AppInfo } from '@shared/ipc'
 import { registerMemoryIpcHandlers } from './ipc/memory'
+import { registerProviderIpcHandlers } from './ipc/providers'
 import { registerWorkspaceIpcHandlers } from './ipc/workspace'
 import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ipc/staging'
 import { registerTabIpcHandlers } from './ipc/tabs'
@@ -74,6 +75,7 @@ app.whenReady().then(() => {
   registerWorkspaceIpcHandlers(() => mainWindow, clearStagingForWorkspaceSwitch)
   registerStagingIpcHandlers()
   registerMemoryIpcHandlers()
+  registerProviderIpcHandlers()
   registerTabIpcHandlers(tabManager)
   mainWindow = createMainWindow()
 

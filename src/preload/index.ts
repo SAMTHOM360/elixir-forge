@@ -3,6 +3,8 @@ import {
   IPC_CHANNELS,
   type AcceptEditsResultDto,
   type AdaptersListResultDto,
+  type ApiCompleteInputDto,
+  type ApiCompletionResultDto,
   type AppInfo,
   type BridgeCaptureOptionsDto,
   type BridgeCaptureResultDto,
@@ -21,6 +23,8 @@ import {
   type MemoryEventKindDto,
   type MemorySnapshotDto,
   type PendingEditDto,
+  type ProviderListResultDto,
+  type SaveProviderInputDto,
   type TaskMetaPatchDto,
   type RestoreCheckpointResultDto,
   type SiteAdapterDto,
@@ -124,7 +128,25 @@ const api: ElixirApi = {
   }): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_LOG_EVENT, input),
   resetMemory: (): Promise<MemorySnapshotDto> => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_RESET),
   buildHandoffBrief: (options?: HandoffBriefRequestDto): Promise<HandoffBriefDto> =>
-    ipcRenderer.invoke(IPC_CHANNELS.HANDOFF_BUILD_BRIEF, options)
+    ipcRenderer.invoke(IPC_CHANNELS.HANDOFF_BUILD_BRIEF, options),
+  listProviders: (): Promise<ProviderListResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_LIST),
+  saveProvider: (input: SaveProviderInputDto): Promise<ProviderListResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_SAVE, input),
+  deleteProvider: (id: string): Promise<ProviderListResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_DELETE, id),
+  testProvider: (id: string): Promise<ApiCompletionResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_TEST, id),
+  listProviderModels: (input: {
+    id?: string
+    baseUrl: string
+    apiKey?: string
+  }): Promise<{ ok: boolean; models: string[]; error?: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_LIST_MODELS, input),
+  completeWithApi: (input: ApiCompleteInputDto): Promise<ApiCompletionResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_COMPLETE, input),
+  compressBriefWithApi: (rawBrief: string, targetTokens?: number): Promise<ApiCompletionResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_COMPRESS_BRIEF, rawBrief, targetTokens)
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

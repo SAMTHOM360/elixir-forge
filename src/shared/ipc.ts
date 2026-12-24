@@ -38,7 +38,14 @@ export const IPC_CHANNELS = {
   MEMORY_REMOVE_DECISION: 'memory:remove-decision',
   MEMORY_LOG_EVENT: 'memory:log-event',
   MEMORY_RESET: 'memory:reset',
-  HANDOFF_BUILD_BRIEF: 'handoff:build-brief'
+  HANDOFF_BUILD_BRIEF: 'handoff:build-brief',
+  PROVIDERS_LIST: 'providers:list',
+  PROVIDERS_SAVE: 'providers:save',
+  PROVIDERS_DELETE: 'providers:delete',
+  PROVIDERS_TEST: 'providers:test',
+  PROVIDERS_LIST_MODELS: 'providers:list-models',
+  PROVIDERS_COMPLETE: 'providers:complete',
+  PROVIDERS_COMPRESS_BRIEF: 'providers:compress-brief'
 } as const
 
 export interface AppInfo {
@@ -321,6 +328,101 @@ export interface HandoffBriefDto {
   truncated: boolean
 }
 
+export type ProviderPresetIdDto = 'omniroute' | 'gemini' | 'openrouter' | 'groq' | 'glm' | 'custom'
+
+export interface ProviderPresetDto {
+  id: ProviderPresetIdDto
+  label: string
+  baseUrl: string
+  defaultModel: string
+  requiresKey: boolean
+  notes: string
+}
+
+export interface ProviderUsageStatsDto {
+  providerId: string
+  requests: number
+  successes: number
+  failures: number
+  rateLimits: number
+  totalTokens: number
+  lastError?: string
+  lastUsedAt?: string
+}
+
+export interface ProviderPublicDto {
+  id: string
+  name: string
+  preset: ProviderPresetIdDto
+  baseUrl: string
+  model: string
+  enabled: boolean
+  priority: number
+  timeoutMs?: number
+  requiresKey: boolean
+  hasApiKey: boolean
+  apiKeyPreview: string
+  usage?: ProviderUsageStatsDto
+}
+
+export interface SaveProviderInputDto {
+  id?: string
+  name: string
+  preset: ProviderPresetIdDto
+  baseUrl: string
+  model: string
+  apiKey?: string
+  clearApiKey?: boolean
+  enabled: boolean
+  priority: number
+  timeoutMs?: number
+  requiresKey?: boolean
+}
+
+export interface ProviderListResultDto {
+  providers: ProviderPublicDto[]
+  presets: ProviderPresetDto[]
+  encryptionAvailable: boolean
+}
+
+export interface ApiChatMessageDto {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+export interface ApiCompletionAttemptDto {
+  providerId: string
+  providerName: string
+  model: string
+  ok: boolean
+  status?: number
+  retryable?: boolean
+  error?: string
+  latencyMs: number
+}
+
+export interface ApiCompletionResultDto {
+  ok: boolean
+  providerId?: string
+  providerName?: string
+  model?: string
+  content: string
+  attempts: ApiCompletionAttemptDto[]
+  usage?: {
+    promptTokens?: number
+    completionTokens?: number
+    totalTokens?: number
+  }
+  error?: string
+}
+
+export interface ApiCompleteInputDto {
+  messages: ApiChatMessageDto[]
+  temperature?: number
+  maxTokens?: number
+  preferredProviderId?: string
+}
+
 export interface ElixirApi {
   getAppInfo: () => Promise<AppInfo>
   pickFolder: () => Promise<WorkspaceInfo | null>
@@ -365,4 +467,15 @@ export interface ElixirApi {
   logMemoryEvent: (input: { kind: MemoryEventKindDto; summary: string; files?: string[]; source?: string }) => Promise<void>
   resetMemory: () => Promise<MemorySnapshotDto>
   buildHandoffBrief: (options?: HandoffBriefRequestDto) => Promise<HandoffBriefDto>
+  listProviders: () => Promise<ProviderListResultDto>
+  saveProvider: (input: SaveProviderInputDto) => Promise<ProviderListResultDto>
+  deleteProvider: (id: string) => Promise<ProviderListResultDto>
+  testProvider: (id: string) => Promise<ApiCompletionResultDto>
+  listProviderModels: (input: {
+    id?: string
+    baseUrl: string
+    apiKey?: string
+  }) => Promise<{ ok: boolean; models: string[]; error?: string }>
+  completeWithApi: (input: ApiCompleteInputDto) => Promise<ApiCompletionResultDto>
+  compressBriefWithApi: (rawBrief: string, targetTokens?: number) => Promise<ApiCompletionResultDto>
 }
