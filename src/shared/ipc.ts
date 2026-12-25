@@ -45,7 +45,10 @@ export const IPC_CHANNELS = {
   PROVIDERS_TEST: 'providers:test',
   PROVIDERS_LIST_MODELS: 'providers:list-models',
   PROVIDERS_COMPLETE: 'providers:complete',
-  PROVIDERS_COMPRESS_BRIEF: 'providers:compress-brief'
+  PROVIDERS_COMPRESS_BRIEF: 'providers:compress-brief',
+  PROVIDERS_RUN_AGENT: 'providers:run-agent',
+  PROVIDERS_ABORT_AGENT: 'providers:abort-agent',
+  PROVIDERS_AGENT_EVENT: 'providers:agent-event'
 } as const
 
 export interface AppInfo {
@@ -423,6 +426,39 @@ export interface ApiCompleteInputDto {
   preferredProviderId?: string
 }
 
+export type ApiAgentStreamEventDto =
+  | { runId: string; type: 'status'; step: number; text: string }
+  | { runId: string; type: 'delta'; step: number; delta: string }
+  | { runId: string; type: 'tool'; step: number; summary: string }
+  | { runId: string; type: 'staged'; step: number; paths: string[] }
+  | { runId: string; type: 'error'; step: number; message: string }
+
+export interface ApiAgentRunInputDto {
+  runId: string
+  history: ApiChatMessageDto[]
+  userPrompt: string
+  contextItems?: ContextFileSpec[]
+  includeMemory?: boolean
+  preferredProviderId?: string
+  maxSteps?: number
+}
+
+export interface ApiAgentRunResultDto {
+  ok: boolean
+  providerId?: string
+  providerName?: string
+  model?: string
+  finalContent: string
+  newMessages: ApiChatMessageDto[]
+  stagedPaths: string[]
+  readCount: number
+  searchCount: number
+  steps: number
+  attempts: ApiCompletionAttemptDto[]
+  errors: string[]
+  error?: string
+}
+
 export interface ElixirApi {
   getAppInfo: () => Promise<AppInfo>
   pickFolder: () => Promise<WorkspaceInfo | null>
@@ -478,4 +514,7 @@ export interface ElixirApi {
   }) => Promise<{ ok: boolean; models: string[]; error?: string }>
   completeWithApi: (input: ApiCompleteInputDto) => Promise<ApiCompletionResultDto>
   compressBriefWithApi: (rawBrief: string, targetTokens?: number) => Promise<ApiCompletionResultDto>
+  runApiAgent: (input: ApiAgentRunInputDto) => Promise<ApiAgentRunResultDto>
+  abortApiAgent: (runId: string) => Promise<boolean>
+  onApiAgentEvent: (listener: (event: ApiAgentStreamEventDto) => void) => () => void
 }

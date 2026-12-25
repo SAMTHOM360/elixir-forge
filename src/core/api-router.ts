@@ -83,6 +83,7 @@ export interface CompletionRequest {
   temperature?: number
   maxTokens?: number
   preferredProviderId?: string
+  signal?: AbortSignal
 }
 
 export interface CompletionAttempt {
@@ -292,6 +293,22 @@ export class ApiRouter {
   }
 
   async complete(req: CompletionRequest, providers: ProviderConfig[]): Promise<CompletionResult> {
+    return this.runCompletion(req, providers)
+  }
+
+  async completeStream(
+    req: CompletionRequest,
+    providers: ProviderConfig[],
+    onDelta?: (delta: string) => void
+  ): Promise<CompletionResult> {
+    return this.runCompletion(req, providers, onDelta)
+  }
+
+  private async runCompletion(
+    req: CompletionRequest,
+    providers: ProviderConfig[],
+    onDelta?: (delta: string) => void
+  ): Promise<CompletionResult> {
     if (!Array.isArray(req.messages) || req.messages.length === 0) {
       return { ok: false, content: '', attempts: [], error: 'Completion request has no messages.' }
     }
@@ -347,16 +364,24 @@ export class ApiRouter {
         headers['X-Title'] = 'ElixirForge'
       }
 
+      const streaming = Boolean(onDelta)
       const payload: Record<string, unknown> = {
         model: provider.model,
         messages: req.messages
       }
+      if (streaming) payload.stream = true
       if (typeof req.temperature === 'number') payload.temperature = req.temperature
       if (typeof req.maxTokens === 'number') payload.max_tokens = req.maxTokens
 
       const timeoutMs = Math.max(2000, Math.min(provider.timeoutMs ?? DEFAULT_TIMEOUT_MS, 120000))
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
+      const onExternalAbort = () => controller.abort()
+      if (req.signal?.aborted) { 
+        clearTimeout(timer)
+        return { ok: false, content: '', attempts, error: 'Aborted by user.' }
+      }
+      req.signal?.addEventListener('abort', onExternalAbort, { once: true })
 
       try {
         const res = await this.fetchFn(url, {
@@ -366,10 +391,10 @@ export class ApiRouter {
           signal: controller.signal
         })
 
-        const bodyText = await res.text()
         const latencyMs = Date.now() - startedAt
 
         if (!res.ok) {
+          const bodyText = await res.text()
           const errMsg = extractErrorMessage(bodyText, res.status)
           const rateLimited = res.status === 429 || isQuotaLikeError(errMsg)
           const retryable = RETRYABLE_STATUSES.has(res.status) || rateLimited
@@ -393,6 +418,65 @@ export class ApiRouter {
           }
         }
 
+        const contentType = (res.headers.get('content-type') || '').toLowerCase()
+        if (streaming && contentType.includes('text/event-stream') && res.body) {
+          const reader = res.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          let fullContent = ''
+          let streamUsage: CompletionUsage | undefined
+
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            const lines = buffer.split(/\r?\n/)
+            buffer = lines.pop() ?? ''
+            for (const rawLine of lines) {
+              const line = rawLine.trim()
+              if (!line.startsWith('data:')) continue
+              const data = line.slice(5).trim()
+              if (!data || data === '[DONE]') continue
+              try {
+                const chunkJson = JSON.parse(data) as {
+                  choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>
+                  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+                }
+                const piece = chunkJson?.choices?.[0]?.delta?.content ?? chunkJson?.choices?.[0]?.message?.content ?? ''
+                if (piece) {
+                  fullContent += piece
+                  onDelta?.(piece)
+                }
+                const u = extractUsageFromResponse(chunkJson)
+                if (u) streamUsage = u
+              } catch {
+                // Ignore malformed partial SSE keepalive lines.
+              }
+            }
+          }
+
+          const usedTokens = streamUsage?.totalTokens ?? estimateApproxTokens(fullContent)
+          attempts.push({
+            providerId: provider.id,
+            providerName: provider.name,
+            model: provider.model,
+            ok: true,
+            status: res.status,
+            latencyMs: Date.now() - startedAt
+          })
+          this.recordStats(provider.id, true, false, usedTokens)
+          return {
+            ok: true,
+            providerId: provider.id,
+            providerName: provider.name,
+            model: provider.model,
+            content: fullContent,
+            attempts,
+            usage: streamUsage
+          }
+        }
+
+        const bodyText = await res.text()
         let parsed: unknown
         try {
           parsed = JSON.parse(bodyText)
@@ -413,6 +497,7 @@ export class ApiRouter {
         }
 
         const content = extractContentFromResponse(parsed)
+        if (streaming && content) onDelta?.(content)
         const usage = extractUsageFromResponse(parsed)
         const usedTokens = usage?.totalTokens ?? estimateApproxTokens(content)
         attempts.push({
@@ -435,6 +520,9 @@ export class ApiRouter {
         }
       } catch (err: unknown) {
         const latencyMs = Date.now() - startedAt
+        if (req.signal?.aborted) {
+          return { ok: false, content: '', attempts, error: 'Aborted by user.' }
+        }
         const errMsg = describeNetworkError(err, url, timeoutMs)
         attempts.push({
           providerId: provider.id,
@@ -448,6 +536,7 @@ export class ApiRouter {
         this.recordStats(provider.id, false, false, 0, errMsg)
       } finally {
         clearTimeout(timer)
+        req.signal?.removeEventListener('abort', onExternalAbort)
       }
     }
 

@@ -3,6 +3,9 @@ import {
   IPC_CHANNELS,
   type AcceptEditsResultDto,
   type AdaptersListResultDto,
+  type ApiAgentRunInputDto,
+  type ApiAgentRunResultDto,
+  type ApiAgentStreamEventDto,
   type ApiCompleteInputDto,
   type ApiCompletionResultDto,
   type AppInfo,
@@ -146,7 +149,20 @@ const api: ElixirApi = {
   completeWithApi: (input: ApiCompleteInputDto): Promise<ApiCompletionResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_COMPLETE, input),
   compressBriefWithApi: (rawBrief: string, targetTokens?: number): Promise<ApiCompletionResultDto> =>
-    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_COMPRESS_BRIEF, rawBrief, targetTokens)
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_COMPRESS_BRIEF, rawBrief, targetTokens),
+  runApiAgent: (input: ApiAgentRunInputDto): Promise<ApiAgentRunResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_RUN_AGENT, input),
+  abortApiAgent: (runId: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_ABORT_AGENT, runId),
+  onApiAgentEvent: (listener: (event: ApiAgentStreamEventDto) => void): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, ev: ApiAgentStreamEventDto) => {
+      listener(ev)
+    }
+    ipcRenderer.on(IPC_CHANNELS.PROVIDERS_AGENT_EVENT, wrapped)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.PROVIDERS_AGENT_EVENT, wrapped)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

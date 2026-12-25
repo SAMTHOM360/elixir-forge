@@ -2,6 +2,7 @@ import { app, ipcMain, safeStorage } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { runApiAgentTurn } from '@core/api-agent'
 import {
   ApiRouter,
   normalizeBaseUrl,
@@ -12,12 +13,17 @@ import {
 } from '@core/api-router'
 import {
   IPC_CHANNELS,
+  type ApiAgentRunInputDto,
+  type ApiAgentRunResultDto,
   type ApiCompleteInputDto,
   type ApiCompletionResultDto,
   type ProviderListResultDto,
   type ProviderPublicDto,
   type SaveProviderInputDto
 } from '@shared/ipc'
+import { getSharedMemoryStore } from './memory'
+import { getSharedStagingQueue } from './staging'
+import { getActiveWorkspaceRoot } from './workspace'
 
 interface StoredProviderRecord {
   id: string
@@ -33,6 +39,7 @@ interface StoredProviderRecord {
 }
 
 const router = new ApiRouter()
+const activeAgentRuns = new Map<string, AbortController>()
 
 function getStorePath(): string {
   return path.join(app.getPath('userData'), 'providers.json')
@@ -279,4 +286,45 @@ export function registerProviderIpcHandlers(): void {
       return router.compressHandoffBrief(rawBrief, configs, targetTokens)
     }
   )
+
+  ipcMain.handle(
+    IPC_CHANNELS.PROVIDERS_RUN_AGENT,
+    async (event, input: ApiAgentRunInputDto): Promise<ApiAgentRunResultDto> => {
+      const runId = input?.runId || makeId()
+      const controller = new AbortController()
+      activeAgentRuns.set(runId, controller)
+      try {
+        const configs = await getRuntimeProviderConfigs()
+        return await runApiAgentTurn({
+          router,
+          providers: configs,
+          rootDir: getActiveWorkspaceRoot(),
+          history: Array.isArray(input?.history) ? input.history : [],
+          userPrompt: input?.userPrompt ?? '',
+          contextItems: input?.contextItems,
+          includeMemory: input?.includeMemory,
+          preferredProviderId: input?.preferredProviderId,
+          maxSteps: input?.maxSteps,
+          signal: controller.signal,
+          staging: getSharedStagingQueue(),
+          memory: getSharedMemoryStore(),
+          onEvent: (ev) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send(IPC_CHANNELS.PROVIDERS_AGENT_EVENT, { ...ev, runId })
+            }
+          }
+        })
+      } finally {
+        activeAgentRuns.delete(runId)
+      }
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.PROVIDERS_ABORT_AGENT, (_event, runId: string): boolean => {
+    const ctrl = activeAgentRuns.get(runId)
+    if (!ctrl) return false
+    ctrl.abort()
+    activeAgentRuns.delete(runId)
+    return true
+  })
 }

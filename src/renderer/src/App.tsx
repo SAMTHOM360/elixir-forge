@@ -8,6 +8,7 @@ import {
   Zap
 } from 'lucide-react'
 import type {
+  ApiChatMessageDto,
   AppInfo,
   BridgeCaptureResultDto,
   BridgeTarget,
@@ -22,6 +23,7 @@ import type {
   WorkspaceFileResult,
   WorkspaceTreeResult
 } from '@shared/ipc'
+import ApiChatPane, { type ApiChatDisplayItem } from './components/ApiChatPane'
 import BridgeComposer from './components/BridgeComposer'
 import CdpAttachModal from './components/CdpAttachModal'
 import FilePreviewPane, {
@@ -84,6 +86,17 @@ export default function App() {
   const [handoffModalOpen, setHandoffModalOpen] = useState<boolean>(false)
   const [providersModalOpen, setProvidersModalOpen] = useState<boolean>(false)
   const [readyApiCount, setReadyApiCount] = useState<number>(0)
+  const [apiChatActive, setApiChatActive] = useState<boolean>(false)
+  const [apiDisplayMessages, setApiDisplayMessages] = useState<ApiChatDisplayItem[]>([])
+  const [apiHistory, setApiHistory] = useState<ApiChatMessageDto[]>([])
+  const [apiBusy, setApiBusy] = useState<boolean>(false)
+  const [apiStatusText, setApiStatusText] = useState<string>('')
+  const [apiStreamingText, setApiStreamingText] = useState<string>('')
+  const [apiErrorText, setApiErrorText] = useState<string | null>(null)
+  const activeApiRunIdRef = useRef<string | null>(null)
+  const activeApiStepRef = useRef<number>(0)
+  const activeApiToolsRef = useRef<string[]>([])
+  const activeApiStagedRef = useRef<string[]>([])
 
   const stopWatching = useCallback(() => {
     watchSessionRef.current += 1
@@ -124,9 +137,31 @@ export default function App() {
       setActiveTabId(snap.activeTabId)
     })
 
+    const unsubAgent = window.elixir.onApiAgentEvent((ev) => {
+      if (!activeApiRunIdRef.current || ev.runId !== activeApiRunIdRef.current) return
+      if (ev.type === 'status') {
+        if (ev.step !== activeApiStepRef.current) {
+          activeApiStepRef.current = ev.step
+          setApiStreamingText('')
+        }
+        setApiStatusText(ev.text)
+      } else if (ev.type === 'delta') {
+        setApiStreamingText((prev) => prev + ev.delta)
+      } else if (ev.type === 'tool') {
+        activeApiToolsRef.current = [...activeApiToolsRef.current, ev.summary]
+      } else if (ev.type === 'staged') {
+        activeApiStagedRef.current = Array.from(
+          new Set([...activeApiStagedRef.current, ...ev.paths])
+        )
+      } else if (ev.type === 'error') {
+        setApiErrorText(ev.message)
+      }
+    })
+
     return () => {
       mounted = false
       unsub()
+      unsubAgent()
     }
   }, [])
 
@@ -390,6 +425,7 @@ export default function App() {
   const handleSelectTab = useCallback(
     async (tabId: string) => {
       stopWatching()
+      setApiChatActive(false)
       setActiveEditId(null)
       setPreviewFile(null)
       setCdpTarget(null)
@@ -421,6 +457,7 @@ export default function App() {
       setTabModalBusy(true)
       setTabModalError(null)
       try {
+        setApiChatActive(false)
         setActiveEditId(null)
         setPreviewFile(null)
         setCdpTarget(null)
@@ -724,9 +761,93 @@ export default function App() {
   }, [])
 
   const activeEdit = activeEditId ? pendingEdits.find((e) => e.id === activeEditId) ?? null : null
+  const handleSendApiPrompt = useCallback(
+    async (opts: {
+      promptText: string
+      includeContext: boolean
+      includeMemory: boolean
+    }): Promise<boolean> => {
+      const runId = `run-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`
+      activeApiRunIdRef.current = runId
+      activeApiStepRef.current = 0
+      activeApiToolsRef.current = []
+      activeApiStagedRef.current = []
+      setApiBusy(true)
+      setApiStatusText('Connecting to API fallback chain...')
+      setApiStreamingText('')
+      setApiErrorText(null)
+
+      const userLabel = opts.promptText.trim() || '(Send selected files)'
+      setApiDisplayMessages((prev) => [
+        ...prev,
+        { id: `${runId}-u`, role: 'user', content: userLabel }
+      ])
+
+      try {
+        const contextItems = opts.includeContext
+          ? Array.from(selectedRanges.entries()).map(([relPath, lineRange]) => ({
+              relPath,
+              lineRange: lineRange.trim() || undefined
+            }))
+          : []
+        const res = await window.elixir.runApiAgent({
+          runId,
+          history: apiHistory,
+          userPrompt: opts.promptText,
+          contextItems,
+          includeMemory: opts.includeMemory,
+          maxSteps: 4
+        })
+
+        if (!res.ok) {
+          setApiErrorText(res.error || 'API Agent failed.')
+          return false
+        }
+
+        setApiHistory((prev) => [...prev, ...res.newMessages])
+        setApiDisplayMessages((prev) => [
+          ...prev,
+          {
+            id: `${runId}-a`,
+            role: 'assistant',
+            content: res.finalContent || '(Empty response)',
+            meta: `${res.providerName ?? 'API'} · ${res.model ?? ''}`,
+            tools: activeApiToolsRef.current,
+            staged: res.stagedPaths,
+            error: res.errors.length > 0 ? res.errors.join(' | ') : undefined
+          }
+        ])
+        if (res.stagedPaths.length > 0) {
+          await refreshStagingAndCheckpoints()
+          showNotice(`API staged ${res.stagedPaths.length} edit(s) into Staging Diff`)
+        } else if (res.readCount > 0 || res.searchCount > 0) {
+          await refreshMemory()
+        }
+        return true
+      } catch (err: unknown) {
+        setApiErrorText(err instanceof Error ? err.message : 'API Agent request failed.')
+        return false
+      } finally {
+        activeApiRunIdRef.current = null
+        setApiBusy(false)
+        setApiStatusText('')
+        setApiStreamingText('')
+      }
+    },
+    [apiHistory, refreshMemory, refreshStagingAndCheckpoints, selectedRanges, showNotice]
+  )
+
+  const handleAbortApiAgent = useCallback(() => {
+    const runId = activeApiRunIdRef.current
+    if (!runId) return
+    void window.elixir.abortApiAgent(runId)
+    setApiStatusText('Stopping...')
+  }, [])
+
   const showingOverlay = Boolean(
     activeEdit ||
       previewFile ||
+      apiChatActive ||
       newTabModalOpen ||
       cdpModalOpen ||
       handoffModalOpen ||
@@ -741,13 +862,39 @@ export default function App() {
 
   const handleSwitchAndInjectHandoff = useCallback(
     async (opts: {
-      target: { kind: 'tab'; tabId: string } | { kind: 'cdp' }
+      target: { kind: 'tab'; tabId: string } | { kind: 'cdp' } | { kind: 'api' }
       toLabel: string
       briefText: string
       includeInstructions: boolean
       autoSend: boolean
     }) => {
       stopWatching()
+      if (opts.target.kind === 'api') {
+        setActiveEditId(null)
+        setPreviewFile(null)
+        setApiChatActive(true)
+        await window.elixir
+          .logMemoryEvent({
+            kind: 'handoff',
+            summary: `Handoff ${activeTargetLabel ?? 'previous'} -> ${opts.toLabel}`,
+            source: opts.toLabel
+          })
+          .catch(() => {})
+        await window.elixir
+          .updateMemoryMeta({ lastSource: opts.toLabel })
+          .then(setMemorySnapshot)
+          .catch(() => {})
+        setLimitWarning(null)
+        showNotice(`Handed off to ${opts.toLabel}`)
+        void handleSendApiPrompt({
+          promptText: opts.briefText,
+          includeContext: false,
+          includeMemory: false
+        })
+        return
+      }
+
+      setApiChatActive(false)
       let bridgeTarget: BridgeTarget
       if (opts.target.kind === 'tab') {
         setCdpTarget(null)
@@ -795,7 +942,7 @@ export default function App() {
       setLimitWarning(null)
       showNotice(`Handed off to ${opts.toLabel}`)
     },
-    [activeTargetLabel, cdpTarget, showNotice, stopWatching]
+    [activeTargetLabel, cdpTarget, handleSendApiPrompt, showNotice, stopWatching]
   )
 
   return (
@@ -900,8 +1047,15 @@ export default function App() {
           <WebTabStrip
             tabs={tabs}
             activeTabId={activeTabId}
+            apiChatActive={apiChatActive}
+            readyApiCount={readyApiCount}
             showingOverlay={Boolean(activeEdit || previewFile)}
             onSelectTab={(id) => void handleSelectTab(id)}
+            onSelectApiChat={() => {
+              setActiveEditId(null)
+              setPreviewFile(null)
+              setApiChatActive(true)
+            }}
             onHibernateTab={(id) => void handleHibernateTab(id)}
             onCloseTab={(id) => void handleCloseTab(id)}
             onOpenNewTabModal={() => {
@@ -936,6 +1090,25 @@ export default function App() {
               onAddFullFile={handleAddFullFile}
               onRemoveFromContext={handleRemoveFileFromContext}
               onClose={() => setPreviewFile(null)}
+            />
+          ) : apiChatActive ? (
+            <ApiChatPane
+              readyApiCount={readyApiCount}
+              selectedFileCount={selectedRanges.size}
+              hasWorkspace={Boolean(workspace)}
+              messages={apiDisplayMessages}
+              busy={apiBusy}
+              statusText={apiStatusText}
+              streamingText={apiStreamingText}
+              errorText={apiErrorText}
+              onSend={handleSendApiPrompt}
+              onAbort={handleAbortApiAgent}
+              onClear={() => {
+                setApiDisplayMessages([])
+                setApiHistory([])
+                setApiErrorText(null)
+              }}
+              onOpenProviders={() => setProvidersModalOpen(true)}
             />
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">

@@ -1,8 +1,8 @@
 # Section 06 — Free API Router & Hybrid Optimizer
 
-- **Status:** `[~]` In progress (Chunk 4.1 core router, safeStorage config, fallback chain, OmniRoute preset, brief compression, and ProvidersModal done; Chunk 4.2 agent chat/tool loop next)
+- **Status:** `[x]` Draft 1 complete (Chunks 4.1 & 4.2: router, fallback chain, SSE streaming agent, Staging Diff + Shared Memory loop, and ApiChatPane)
 - **Phase:** P4
-- **Files Owned:** `src/core/api-router.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `src/renderer/src/components/ProvidersModal.tsx`
+- **Files Owned:** `src/core/api-router.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `src/renderer/src/components/ProvidersModal.tsx`, `src/renderer/src/components/ApiChatPane.tsx`
 - **Depends On:** `02-workspace-jail`, `03-staging-diff`, `05-memory-handoff`, `07-terminal-safety`
 - **Exposes:** `ProviderConfig`, `CompletionRequest`, ordered fallback chain, hybrid optimizer helpers
 
@@ -13,8 +13,8 @@ Bind free-tier API keys (Gemini API, OpenRouter, Groq, Cloudflare, GLM, or local
 - [x] OpenAI-compatible provider config manager (`userData/providers.json` + Electron `safeStorage`, excluded from Git)
 - [x] Ordered fallback chain on `429` / quota / timeout / `5xx` errors (`ApiRouter.complete`)
 - [x] Native `OmniRoute` (`http://localhost:20128/v1`) + Gemini / OpenRouter / Groq / GLM / Custom presets
-- [ ] Streaming chat panel sharing `03-staging-diff` & `05-memory-handoff` (Chunk 4.2)
-- [ ] Tool-calling loop (`read_file`, `search`, `stage_edit`, guarded `run_command`) (Chunk 4.2)
+- [x] Streaming chat panel sharing `03-staging-diff` & `05-memory-handoff` (`ApiChatPane.tsx` + `API Chat` tab + Handoff target)
+- [~] Tool-calling loop (`read`, `search`, `patch`/`write` -> Staging Diff done in `api-agent.ts`; guarded `run_command` connects in Section 07)
 - [x] Helper tasks: compress terminal errors (`compressErrorLog`), tighten Handoff Briefs (`compressHandoffBrief` + `Tighten (API)` in `HandoffModal`)
 - [x] Per-provider usage/quota counter (`requests`, `rateLimits`, `totalTokens`)
 
@@ -22,4 +22,4 @@ Bind free-tier API keys (Gemini API, OpenRouter, Groq, Cloudflare, GLM, or local
 - Never persist API keys inside workspace `.elixir-forge/` — use Electron `safeStorage` or app userData.
 
 ## Verification
-- `npm run typecheck` ✅ | `npm test` (29/29 pass incl. `tests/api-router.test.ts` verifying mock `429`, `401`, network fallback, OmniRoute URL, and brief compression) ✅ | `npm run build` ✅
+- `npm run typecheck` ✅ | `npm test` (31/31 pass incl. `tests/api-router.test.ts` & `tests/api-agent.test.ts`) ✅ | `npm run build` ✅

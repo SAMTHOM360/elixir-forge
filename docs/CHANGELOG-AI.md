@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-24 | Gemini (via webcode) | Section(s): 06 (Phase 4 Chunk 4.2 Streaming API Fallback Agent + ApiChatPane)
+- **Files:** `src/core/api-router.ts`, `src/core/api-agent.ts`, `src/shared/ipc.ts`, `src/main/ipc/providers.ts`, `src/preload/index.ts`, `src/renderer/src/components/ApiChatPane.tsx`, `src/renderer/src/components/WebTabsPane.tsx`, `src/renderer/src/components/HandoffModal.tsx`, `src/renderer/src/App.tsx`, `tests/api-agent.test.ts`, `docs/*`
+- **Summary:**
+  - Added `completeStream()` (SSE `text/event-stream` + non-SSE fallback + `AbortSignal`) to `ApiRouter` and pure-TS `runApiAgentTurn()` (`src/core/api-agent.ts`) executing up to 4 autonomous `read`/`search` -> `StagingQueue` steps while logging to `MemoryStore`.
+  - Wired `providers:run-agent`, `providers:abort-agent`, and `providers:agent-event` IPC + `ApiChatPane` (`API Chat` tab pill in `WebTabStrip` + selectable `API Chat` target in `HandoffModal`).
+  - Added `tests/api-agent.test.ts` verifying SSE delta streaming, step-1 file read, step-2 patch staging into `StagingQueue`, and `MemoryStore` event logging.
+- **Cross-Deps Impacted:** `06-api-router` (`completeStream`, `runApiAgentTurn`, `providers:run-agent`/`agent-event`) -> `01-shell-ui` (`ApiChatPane`, `WebTabStrip`) & `05-memory-handoff` (`HandoffModal`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 31/31 in 251ms, `build` passed) | Win 11 [ ] | GUI smoke test [ ] (user to test `npm run dev`)
+- **Next Step:** Smoke test `API Chat` + Handoff -> API Chat in `npm run dev` (restart required for new IPC), commit Chunk 4.2, then build Section `07-terminal-safety` (`CommandGuard` + terminal drawer + git approval flow) and `08-packaging-ci`.
+
 ### 2026-12-24 | Gemini (via webcode) | Section(s): 05, 06 (Phase 4 Chunk 4.1 Free API Router + OmniRoute + Brief Compression)
 - **Files:** `src/core/api-router.ts`, `src/main/ipc/providers.ts`, `src/shared/ipc.ts`, `src/main/index.ts`, `src/preload/index.ts`, `src/renderer/src/components/ProvidersModal.tsx`, `src/renderer/src/components/HandoffModal.tsx`, `src/renderer/src/App.tsx`, `tests/api-router.test.ts`, `docs/*`
 - **Summary:**

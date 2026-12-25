@@ -3,9 +3,9 @@
 - **Project Stage:** Phase 4 — Free API Router, Terminal Guard & Draft 1 Completion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-24
-- **Last Working State:** Phase 4 Chunk 4.1 (`06-api-router`) built & verified (`typecheck`, `npm test` 29/29, `build` exited 0). Added `ApiRouter` (`src/core/api-router.ts`), `safeStorage`-encrypted `userData/providers.json` IPC (`src/main/ipc/providers.ts`), OmniRoute + free-tier presets, `ProvidersModal`, and `Tighten (API)` + API fallback indicator in `HandoffModal`.
-- **Active Task:** Build Phase 4 Chunk 4.2 (`06-api-router` streaming/tool-calling API fallback chat panel) and Section `07-terminal-safety` (`xterm.js` + `CommandGuard`) to complete Draft 1.
-- **Next Immediate Step:** Implement Phase 4 Chunk 4.2 (`src/core/api-agent.ts` + in-app API Fallback Chat pane wired to Staging Diff & Shared Memory) or Section `07-terminal-safety`.
+- **Last Working State:** Phase 4 Chunk 4.2 (`06-api-router` streaming fallback agent) built & verified (`typecheck`, `npm test` 31/31, `build` exited 0). Added `completeStream()` (`src/core/api-router.ts`), `runApiAgentTurn()` (`src/core/api-agent.ts`), `ApiChatPane` (`API Chat` tab + Handoff target), and multi-step `read`/`search` -> `StagingQueue` + `MemoryStore` loop.
+- **Active Task:** Build Section `07-terminal-safety` (cross-OS terminal drawer + `CommandGuard` one-use approval modal + git status/diff/commit) and Section `08-packaging-ci` to complete Draft 1.
+- **Next Immediate Step:** Smoke test `API Chat` in `npm run dev`, commit Chunk 4.2, then build Section `07-terminal-safety` (`src/core/command-guard.ts`, terminal IPC/drawer, and `CommandGuard` tests).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -17,7 +17,7 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[x]` | P2 | GUI Verified (Claude+AI Studio) | - | Gemini |
 | 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[x]` | P3 | Smoke Tested + API Hook OK | - | Gemini |
-| 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[~]` | P4 | Tests+Build OK (4.1) | - | Gemini |
+| 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[x]` | P4 | Tests+Build OK (4.1+4.2) | - | Gemini |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[ ]` | P1/P4 | - | - | - |
 | 08 | Packaging & CI (`docs/sections/08-packaging-ci.md`) | `[ ]` | P2/P4 | - | - | - |
 

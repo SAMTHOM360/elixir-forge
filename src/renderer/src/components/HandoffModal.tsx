@@ -22,7 +22,7 @@ interface HandoffModalProps {
   readyApiCount: number
   onOpenProviders: () => void
   onSwitchAndInject: (opts: {
-    target: { kind: 'tab'; tabId: string } | { kind: 'cdp' }
+    target: { kind: 'tab'; tabId: string } | { kind: 'cdp' } | { kind: 'api' }
     toLabel: string
     briefText: string
     includeInstructions: boolean
@@ -62,6 +62,7 @@ export default function HandoffModal({
 
   const resolveChoiceLabel = useCallback(
     (choice: string): string => {
+      if (choice === 'api') return 'API Fallback Router'
       if (choice === 'cdp' && cdpTarget) return `CDP: ${cdpTarget.title}`
       if (choice.startsWith('tab:')) {
         const id = choice.slice(4)
@@ -129,9 +130,11 @@ export default function HandoffModal({
     setError(null)
     try {
       const target =
-        selectedChoice === 'cdp'
-          ? ({ kind: 'cdp' } as const)
-          : ({ kind: 'tab', tabId: selectedChoice.slice(4) } as const)
+        selectedChoice === 'api'
+          ? ({ kind: 'api' } as const)
+          : selectedChoice === 'cdp'
+            ? ({ kind: 'cdp' } as const)
+            : ({ kind: 'tab', tabId: selectedChoice.slice(4) } as const)
       await onSwitchAndInject({
         target,
         toLabel: resolveChoiceLabel(selectedChoice),
@@ -218,20 +221,34 @@ export default function HandoffModal({
                     <span>CDP: {cdpTarget.title.slice(0, 22)}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose()
-                    onOpenProviders()
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200 transition hover:bg-amber-500/20"
-                  title="Configure OmniRoute / Gemini / OpenRouter / Groq fallback chain"
-                >
-                  <Zap className="h-3 w-3 text-amber-300" />
-                  <span>
-                    {readyApiCount > 0 ? `API Fallback (${readyApiCount} ready)` : 'Setup API Fallback'}
-                  </span>
-                </button>
+                {readyApiCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChoice('api')}
+                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                      selectedChoice === 'api'
+                        ? 'border-amber-400/70 bg-amber-500/20 text-amber-100'
+                        : 'border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                    }`}
+                    title="Switch to Free API Fallback Chat and inject Handoff Brief"
+                  >
+                    <Zap className="h-3 w-3 text-amber-300" />
+                    <span>API Chat ({readyApiCount} ready)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose()
+                      onOpenProviders()
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200 transition hover:bg-amber-500/20"
+                    title="Configure OmniRoute / Gemini / OpenRouter / Groq fallback chain"
+                  >
+                    <Zap className="h-3 w-3 text-amber-300" />
+                    <span>Setup API Fallback</span>
+                  </button>
+                )}
               </div>
             </div>
 

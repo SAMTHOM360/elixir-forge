@@ -10,7 +10,8 @@ import {
   Plus,
   Power,
   RefreshCw,
-  X
+  X,
+  Zap
 } from 'lucide-react'
 import type { BrowserTabDto } from '@shared/ipc'
 
@@ -45,16 +46,22 @@ function statusDotClass(status: BrowserTabDto['status']): string {
 export function WebTabStrip({
   tabs,
   activeTabId,
+  apiChatActive,
+  readyApiCount,
   showingOverlay,
   onSelectTab,
+  onSelectApiChat,
   onHibernateTab,
   onCloseTab,
   onOpenNewTabModal
 }: {
   tabs: BrowserTabDto[]
   activeTabId: string | null
+  apiChatActive: boolean
+  readyApiCount: number
   showingOverlay: boolean
   onSelectTab: (tabId: string) => void
+  onSelectApiChat: () => void
   onHibernateTab: (tabId: string) => void
   onCloseTab: (tabId: string) => void
   onOpenNewTabModal: () => void
@@ -62,7 +69,7 @@ export function WebTabStrip({
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-forge-border bg-forge-panel/60 px-2">
       {tabs.map((tab) => {
-        const active = !showingOverlay && tab.id === activeTabId
+        const active = !showingOverlay && !apiChatActive && tab.id === activeTabId
         return (
           <div
             key={tab.id}
@@ -118,6 +125,25 @@ export function WebTabStrip({
         title="Add another account tab or custom web-AI site"
       >
         <Plus className="h-3.5 w-3.5" />
+      </button>
+
+      <button
+        type="button"
+        onClick={onSelectApiChat}
+        className={`ml-auto flex shrink-0 items-center gap-1.5 rounded-t-md px-2.5 py-1 text-xs transition ${
+          !showingOverlay && apiChatActive
+            ? 'bg-forge-bg text-amber-200 ring-1 ring-amber-400/40'
+            : 'text-slate-400 hover:bg-forge-elevated/60 hover:text-amber-200'
+        }`}
+        title="Switch to Free API Fallback Agent (OmniRoute / OpenRouter / Gemini / Groq)"
+      >
+        <Zap className="h-3 w-3 text-amber-300" />
+        <span>API Chat</span>
+        {readyApiCount > 0 && (
+          <span className="rounded bg-emerald-500/20 px-1 text-[9px] text-emerald-300">
+            {readyApiCount}
+          </span>
+        )}
       </button>
     </div>
   )
