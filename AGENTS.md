@@ -4,10 +4,11 @@
 
 ## 1. Read Before You Write (Token-Efficient Order)
 1. `docs/00-VISION.md` (on first task or any architectural choice)
-2. `docs/01-STATUS.md` (current phase, active task, blockers)
-3. Top 40 lines of `docs/CHANGELOG-AI.md` (latest handoff from the previous AI)
-4. Only the active `docs/sections/<xx-name>.md` file(s)
-5. `docs/03-DEPENDENCIES.md` (BEFORE modifying any shared type, IPC channel, adapter schema, or storage format)
+2. `docs/04-CORE-CONTEXT.md` (complete factual map of the codebase, data flows, & invariants — read before any multi-file change or revamp)
+3. `docs/01-STATUS.md` (current phase, active task, blockers)
+4. Top 40 lines of `docs/CHANGELOG-AI.md` (latest handoff from the previous AI)
+5. Only the active `docs/sections/<xx-name>.md` file(s)
+6. `docs/03-DEPENDENCIES.md` (BEFORE modifying any shared type, IPC channel, adapter schema, or storage format)
 
 ## 2. Hard Engineering Rules
 - **Cross-OS Always:** Primary = **Ubuntu 22.04**, Secondary = **Windows 11**. Never hardcode `/`, `\`, `bash`, or `powershell`. Use `node:path` and normalize workspace-relative paths to POSIX `/` internally. Preserve original file line endings (`LF` vs `CRLF`).
