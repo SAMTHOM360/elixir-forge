@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-25 | Gemini (via webcode) | Section(s): 07 (Terminal Drawer & CommandGuard Safety Guard)
+- **Files:** `src/core/command-guard.ts`, `src/main/ipc/terminal.ts`, `src/main/index.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/components/TerminalPane.tsx`, `src/renderer/src/components/CommandApprovalModal.tsx`, `src/renderer/src/App.tsx`, `tests/command-guard.test.ts`, `docs/*`
+- **Summary:**
+  - Built zero-native-dep `CommandGuard` (`evaluateCommandRisk()` across POSIX & PowerShell patterns, `detectDefaultShell()`, single-use `ApprovalTokenStore` bound to `(command, cwd)`, and `truncateCommandOutput()`).
+  - Wired jailed `terminal:*` IPC handlers (`src/main/ipc/terminal.ts`) enforcing hard blocks on catastrophic commands and single-use approval tokens for `caution` / `fromAi` commands.
+  - Replaced placeholder terminal drawer with `TerminalPane` (quick `git status`/`diff`/`log`/`npm test` buttons, command history, output copy/clear, abort) and `CommandApprovalModal`.
+- **Cross-Deps Impacted:** `07-terminal-safety` (`evaluateCommandRisk`, `ApprovalTokenStore`, `terminal:*` IPC) -> `01-shell-ui` (`TerminalPane`, `CommandApprovalModal`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 37/37 in 516ms, `build` passed) | Win 11 [ ] | GUI smoke test [ ] (user to test `npm run dev`)
+- **Next Step:** Smoke test Terminal + `CommandGuard` in `npm run dev` (restart required for `terminal:*` IPC), commit Section 07, then build Section `08-packaging-ci` (`electron-builder` + CI matrix) to finish Draft 1.
+
 ### 2026-12-24 | Gemini (via webcode) | Section(s): 06 (Phase 4 Chunk 4.2 Streaming API Fallback Agent + ApiChatPane)
 - **Files:** `src/core/api-router.ts`, `src/core/api-agent.ts`, `src/shared/ipc.ts`, `src/main/ipc/providers.ts`, `src/preload/index.ts`, `src/renderer/src/components/ApiChatPane.tsx`, `src/renderer/src/components/WebTabsPane.tsx`, `src/renderer/src/components/HandoffModal.tsx`, `src/renderer/src/App.tsx`, `tests/api-agent.test.ts`, `docs/*`
 - **Summary:**

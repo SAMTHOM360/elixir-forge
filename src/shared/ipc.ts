@@ -48,7 +48,12 @@ export const IPC_CHANNELS = {
   PROVIDERS_COMPRESS_BRIEF: 'providers:compress-brief',
   PROVIDERS_RUN_AGENT: 'providers:run-agent',
   PROVIDERS_ABORT_AGENT: 'providers:abort-agent',
-  PROVIDERS_AGENT_EVENT: 'providers:agent-event'
+  PROVIDERS_AGENT_EVENT: 'providers:agent-event',
+  TERMINAL_GET_SHELL: 'terminal:get-shell',
+  TERMINAL_EVALUATE: 'terminal:evaluate',
+  TERMINAL_APPROVE_ONCE: 'terminal:approve-once',
+  TERMINAL_RUN: 'terminal:run',
+  TERMINAL_ABORT: 'terminal:abort'
 } as const
 
 export interface AppInfo {
@@ -459,6 +464,42 @@ export interface ApiAgentRunResultDto {
   error?: string
 }
 
+export type CommandRiskLevelDto = 'safe' | 'caution' | 'blocked'
+
+export interface CommandAssessmentDto {
+  command: string
+  risk: CommandRiskLevelDto
+  reasons: string[]
+  requiresApproval: boolean
+}
+
+export interface TerminalShellInfoDto {
+  executable: string
+  label: string
+  kind: 'posix' | 'powershell' | 'cmd'
+  cwd: string | null
+}
+
+export interface TerminalRunInputDto {
+  runId: string
+  command: string
+  approvalToken?: string
+  fromAi?: boolean
+  timeoutMs?: number
+}
+
+export interface TerminalRunResultDto {
+  ok: boolean
+  command: string
+  cwd: string
+  exitCode: number | null
+  stdout: string
+  stderr: string
+  truncated: boolean
+  durationMs: number
+  error?: string
+}
+
 export interface ElixirApi {
   getAppInfo: () => Promise<AppInfo>
   pickFolder: () => Promise<WorkspaceInfo | null>
@@ -517,4 +558,9 @@ export interface ElixirApi {
   runApiAgent: (input: ApiAgentRunInputDto) => Promise<ApiAgentRunResultDto>
   abortApiAgent: (runId: string) => Promise<boolean>
   onApiAgentEvent: (listener: (event: ApiAgentStreamEventDto) => void) => () => void
+  getTerminalShell: () => Promise<TerminalShellInfoDto>
+  evaluateCommand: (command: string) => Promise<CommandAssessmentDto>
+  approveCommandOnce: (command: string) => Promise<{ token: string; cwd: string }>
+  runTerminalCommand: (input: TerminalRunInputDto) => Promise<TerminalRunResultDto>
+  abortTerminalCommand: (runId: string) => Promise<boolean>
 }

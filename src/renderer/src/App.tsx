@@ -15,17 +15,20 @@ import type {
   BrowserTabDto,
   CdpTargetDto,
   CheckpointSummaryDto,
+  CommandAssessmentDto,
   CreateCustomAdapterInputDto,
   MemorySnapshotDto,
   PendingEditDto,
   SiteAdapterDto,
   TaskMetaPatchDto,
+  TerminalRunResultDto,
   WorkspaceFileResult,
   WorkspaceTreeResult
 } from '@shared/ipc'
 import ApiChatPane, { type ApiChatDisplayItem } from './components/ApiChatPane'
 import BridgeComposer from './components/BridgeComposer'
 import CdpAttachModal from './components/CdpAttachModal'
+import CommandApprovalModal from './components/CommandApprovalModal'
 import FilePreviewPane, {
   formatRangeToken,
   mergeLineRange,
@@ -37,6 +40,7 @@ import NewTabModal from './components/NewTabModal'
 import ProvidersModal from './components/ProvidersModal'
 import SharedMemoryPanel from './components/SharedMemoryPanel'
 import StagingPane from './components/StagingPane'
+import TerminalPane from './components/TerminalPane'
 import WebTabsViewport, { WebTabStrip } from './components/WebTabsPane'
 import WorkspacePane from './components/WorkspacePane'
 
@@ -86,6 +90,12 @@ export default function App() {
   const [handoffModalOpen, setHandoffModalOpen] = useState<boolean>(false)
   const [providersModalOpen, setProvidersModalOpen] = useState<boolean>(false)
   const [readyApiCount, setReadyApiCount] = useState<number>(0)
+  const [pendingApproval, setPendingApproval] = useState<{
+    assessment: CommandAssessmentDto
+    cwd: string
+  } | null>(null)
+  const [approvalBusy, setApprovalBusy] = useState<boolean>(false)
+  const [lastTermResult, setLastTermResult] = useState<TerminalRunResultDto | null>(null)
   const [apiChatActive, setApiChatActive] = useState<boolean>(false)
   const [apiDisplayMessages, setApiDisplayMessages] = useState<ApiChatDisplayItem[]>([])
   const [apiHistory, setApiHistory] = useState<ApiChatMessageDto[]>([])
@@ -851,7 +861,8 @@ export default function App() {
       newTabModalOpen ||
       cdpModalOpen ||
       handoffModalOpen ||
-      providersModalOpen
+      providersModalOpen ||
+      Boolean(pendingApproval)
   )
   const activeTabObj = activeTabId ? tabs.find((t) => t.id === activeTabId) ?? null : null
   const activeTargetLabel = cdpTarget
@@ -1173,21 +1184,13 @@ export default function App() {
 
       {/* Collapsible Bottom Terminal Drawer */}
       {terminalOpen && (
-        <div className="flex h-44 shrink-0 flex-col border-t border-forge-border bg-[#090c11]">
-          <div className="flex h-7 items-center justify-between border-b border-forge-border px-3 text-[11px] text-slate-400">
-            <span>Terminal Drawer (placeholder — xterm.js + CommandGuard planned)</span>
-            <button
-              type="button"
-              onClick={() => setTerminalOpen(false)}
-              className="text-slate-500 hover:text-slate-200"
-            >
-              Hide
-            </button>
-          </div>
-          <div className="flex-1 p-3 font-mono text-[11px] text-slate-500">
-            $ ready for Section 07 integration...
-          </div>
-        </div>
+        <TerminalPane
+          hasWorkspace={Boolean(workspace)}
+          workspaceRoot={workspace?.rootPath ?? null}
+          lastResult={lastTermResult}
+          onRequestApproval={(assessment, cwd) => setPendingApproval({ assessment, cwd })}
+          onHide={() => setTerminalOpen(false)}
+        />
       )}
 
       {/* Status Bar */}
@@ -1254,6 +1257,38 @@ export default function App() {
         <ProvidersModal
           onProvidersChanged={setReadyApiCount}
           onClose={() => setProvidersModalOpen(false)}
+        />
+      )}
+
+      {pendingApproval && (
+        <CommandApprovalModal
+          assessment={pendingApproval.assessment}
+          cwd={pendingApproval.cwd}
+          sourceLabel="Terminal"
+          busy={approvalBusy}
+          onCancel={() => setPendingApproval(null)}
+          onApproveOnce={() => {
+            void (async () => {
+              setApprovalBusy(true)
+              try {
+                const { token } = await window.elixir.approveCommandOnce(
+                  pendingApproval.assessment.command
+                )
+                const res = await window.elixir.runTerminalCommand({
+                  runId: `term-apr-${Date.now()}`,
+                  command: pendingApproval.assessment.command,
+                  approvalToken: token
+                })
+                setLastTermResult(res)
+                setPendingApproval(null)
+              } catch (err: unknown) {
+                showNotice(err instanceof Error ? err.message : 'Approval failed.')
+                setPendingApproval(null)
+              } finally {
+                setApprovalBusy(false)
+              }
+            })()
+          }}
         />
       )}
     </div>

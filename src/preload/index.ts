@@ -16,6 +16,7 @@ import {
   type BridgeTarget,
   type CdpTargetDto,
   type CheckpointSummaryDto,
+  type CommandAssessmentDto,
   type ContextBundleResult,
   type ContextFileSpec,
   type CreateCustomAdapterInputDto,
@@ -34,6 +35,9 @@ import {
   type StageEditInput,
   type TabsSnapshotDto,
   type TabViewportBoundsDto,
+  type TerminalRunInputDto,
+  type TerminalRunResultDto,
+  type TerminalShellInfoDto,
   type WorkspaceFileResult,
   type WorkspaceInfo,
   type WorkspaceTreeResult
@@ -162,7 +166,17 @@ const api: ElixirApi = {
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.PROVIDERS_AGENT_EVENT, wrapped)
     }
-  }
+  },
+  getTerminalShell: (): Promise<TerminalShellInfoDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_GET_SHELL),
+  evaluateCommand: (command: string): Promise<CommandAssessmentDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_EVALUATE, command),
+  approveCommandOnce: (command: string): Promise<{ token: string; cwd: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_APPROVE_ONCE, command),
+  runTerminalCommand: (input: TerminalRunInputDto): Promise<TerminalRunResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_RUN, input),
+  abortTerminalCommand: (runId: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_ABORT, runId)
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

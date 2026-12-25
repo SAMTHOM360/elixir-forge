@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { IPC_CHANNELS, type AppInfo } from '@shared/ipc'
 import { registerMemoryIpcHandlers } from './ipc/memory'
 import { registerProviderIpcHandlers } from './ipc/providers'
+import { registerTerminalIpcHandlers } from './ipc/terminal'
 import { registerWorkspaceIpcHandlers } from './ipc/workspace'
 import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ipc/staging'
 import { registerTabIpcHandlers } from './ipc/tabs'
@@ -76,6 +77,7 @@ app.whenReady().then(() => {
   registerStagingIpcHandlers()
   registerMemoryIpcHandlers()
   registerProviderIpcHandlers()
+  registerTerminalIpcHandlers()
   registerTabIpcHandlers(tabManager)
   mainWindow = createMainWindow()
 
