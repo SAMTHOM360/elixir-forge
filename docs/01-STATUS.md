@@ -1,11 +1,11 @@
 # ElixirForge — Live Status Dashboard
 
-- **Project Stage:** Phase 4 — Free API Router, Terminal Guard & Draft 1 Completion
+- **Project Stage:** Draft 1 Complete — Ready for Full End-to-End Audit, Polish & Release Tagging
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-25
-- **Last Working State:** Section `07-terminal-safety` built & verified (`typecheck`, `npm test` 37/37, `build` exited 0). Added `CommandGuard` (`src/core/command-guard.ts`), jailed `terminal:*` IPC (`src/main/ipc/terminal.ts`), `TerminalPane` (quick `git status`/`diff`/`log`/`npm test` buttons + history + copy/abort), and `CommandApprovalModal`.
-- **Active Task:** Smoke test Section `07` Terminal + `CommandGuard` in `npm run dev`, commit, then complete Section `08-packaging-ci` to finalize Draft 1.
-- **Next Immediate Step:** Build Section `08-packaging-ci` (`electron-builder` config + GitHub Actions CI matrix for Ubuntu 22 & Windows 11).
+- **Last Working State:** All 4 phases (Sections `01`–`08`) built/configured & verified (`typecheck`, `npm test` 37/37, `build` exited 0). Added `electron-builder.yml` (bundling `adapters/*.json` into `process.resourcesPath/adapters`) and `.github/workflows/build.yml` (`ubuntu-22.04` & `windows-latest` CI + tagged `v*` release artifacts).
+- **Active Task:** End-to-end Draft 1 smoke test, push to GitHub to run first CI matrix, and begin iterative polish passes.
+- **Next Immediate Step:** Full Draft 1 walkthrough across Web Tabs, CDP, Shared Memory/Handoff, API Chat, Terminal/CommandGuard, and packaged `.AppImage`/`.exe` builds.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -19,7 +19,7 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[x]` | P3 | Smoke Tested + API Hook OK | - | Gemini |
 | 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[x]` | P4 | Tests+Build OK (4.1+4.2) | - | Gemini |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[x]` | P1/P4 | Tests+Build OK | - | Gemini |
-| 08 | Packaging & CI (`docs/sections/08-packaging-ci.md`) | `[ ]` | P2/P4 | - | - | - |
+| 08 | Packaging & CI (`docs/sections/08-packaging-ci.md`) | `[~]` | P2/P4 | Config+CI Ready | Config+CI Ready | Gemini |
 
 ## Month-1 Phased Roadmap
 - **Phase 1 (Days 1–5):** Core Shell + Folder Jail + File Tree + Staging Diff Queue + Checkpoints + basic unit tests

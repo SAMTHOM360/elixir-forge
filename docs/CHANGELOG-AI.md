@@ -12,6 +12,15 @@
 
 ---
 
+### 2026-12-25 | Gemini (via webcode) | Section(s): 08 (Packaging & Cross-OS CI — Draft 1 Complete)
+- **Files:** `electron-builder.yml`, `.github/workflows/build.yml`, `docs/01-STATUS.md`, `docs/sections/08-packaging-ci.md`, `docs/CHANGELOG-AI.md`
+- **Summary:**
+  - Added `electron-builder.yml` targeting Linux (`.AppImage`, `.deb`) and Windows (`nsis`, `portable` x64), bundling `adapters/*.json` into `process.resourcesPath/adapters` to match `TabManager.getBuiltInAdaptersDir()`.
+  - Added `.github/workflows/build.yml` CI matrix (`ubuntu-22.04` & `windows-latest`, Node 22) running `npm ci`, `npm run typecheck`, `npm test`, and `npm run build`, plus tagged `v*` release packaging & artifact uploads.
+- **Cross-Deps Impacted:** `08-packaging-ci` (`adapters/*.json` extraResources) matches `04-web-tab-bridge` (`tab-manager.ts`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 37/37, `build` passed earlier; config-only change) | Win 11 [ ] (pending first GitHub Actions run) | Unit Tests/Typecheck [x]
+- **Next Step:** Commit Section 08, push `main` to GitHub to run the cross-OS CI matrix, and begin Draft 1 end-to-end polish passes (Qwen/GLM tuning, `npm audit`, Monaco worker trimming, optional jailed auto-accept).
+
 ### 2026-12-25 | Gemini (via webcode) | Section(s): 07 (Terminal Drawer & CommandGuard Safety Guard)
 - **Files:** `src/core/command-guard.ts`, `src/main/ipc/terminal.ts`, `src/main/index.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/components/TerminalPane.tsx`, `src/renderer/src/components/CommandApprovalModal.tsx`, `src/renderer/src/App.tsx`, `tests/command-guard.test.ts`, `docs/*`
 - **Summary:**

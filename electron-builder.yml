@@ -1,0 +1,47 @@
+appId: com.samthom360.elixirforge
+productName: ElixirForge
+copyright: Copyright © 2026 SAMTHOM360
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+
+extraResources:
+  - from: adapters
+    to: adapters
+    filter:
+      - '*.json'
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  artifactName: '${productName}-${version}-${arch}.${ext}'
+  maintainer: SAMTHOM360
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: '${productName}-${version}-${arch}.${ext}'
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+portable:
+  artifactName: '${productName}-${version}-portable.${ext}'
+
+npmRebuild: false
