@@ -1,11 +1,11 @@
 # ElixirForge — Live Status Dashboard
 
-- **Project Stage:** Draft 1 Complete — Ready for Full End-to-End Audit, Polish & Release Tagging
+- **Project Stage:** v2 Webcode Parity — ToolRegistry & JSON Protocol Foundation
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
-- **Last Updated:** 2026-12-25
-- **Last Working State:** All 4 phases (Sections `01`–`08`) built/configured & verified (`typecheck`, `npm test` 37/37, `build` exited 0). Added `electron-builder.yml` (bundling `adapters/*.json` into `process.resourcesPath/adapters`) and `.github/workflows/build.yml` (`ubuntu-22.04` & `windows-latest` CI + tagged `v*` release artifacts).
-- **Active Task:** End-to-end Draft 1 smoke test, push to GitHub to run first CI matrix, and begin iterative polish passes.
-- **Next Immediate Step:** Full Draft 1 walkthrough across Web Tabs, CDP, Shared Memory/Handoff, API Chat, Terminal/CommandGuard, and packaged `.AppImage`/`.exe` builds.
+- **Last Updated:** 2026-12-26
+- **Last Working State:** v2.1 Tool Engine built & verified (`typecheck`, `npm test` 41/41, `build` exited 0). Added `tool-protocol.ts` (`mcp_action` JSON call/result parser), `unified-diff.ts` (exact replacements + unified diff @@ hunks), `tool-registry.ts` (all 9 built-in tools + dual `stage` vs `auto-apply-checkpoint` modes), and `init-prompt.ts` (webcode-grade init payload).
+- **Active Task:** Connect `BridgeRunner` and `ApiAgent` to `ToolRegistry` (v2.1 wiring), then build v2.2 (persistent terminal sessions + DataTransfer attachment overflow).
+- **Next Immediate Step:** Update `BridgeRunner.processTextIntoWorkspace()` and `ApiAgent` to execute tools via `ToolRegistry` and return structured `mcp_action` JSON results.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

@@ -23,6 +23,10 @@ export function getSharedStagingQueue(): StagingQueue {
   return queue
 }
 
+export function getSharedCheckpointStore(): CheckpointStore {
+  return checkpoints
+}
+
 function requireRoot(): string {
   const root = getActiveWorkspaceRoot()
   if (!root) {

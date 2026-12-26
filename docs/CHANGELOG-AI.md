@@ -12,6 +12,17 @@
 
 ---
 
+### 2026-12-26 | Gemini (via webcode) | Section(s): 04, 07, v2 (Webcode Parity v2.1 — Unified ToolRegistry & mcp_action JSON Engine)
+- **Files:** `src/core/tool-protocol.ts`, `src/core/unified-diff.ts`, `src/core/tool-registry.ts`, `src/core/init-prompt.ts`, `src/main/tool-runtime.ts`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/staging.ts`, `tests/tool-engine.test.ts`, `docs/*`
+- **Summary:**
+  - Built webcode-grade `mcp_action` JSON protocol parser (`parseMcpToolCalls`) scanning balanced JSON objects & fenced code blocks, validating strict 4-field envelopes (`call`/`result`), rejecting raw JSON arrays, and formatting results.
+  - Built `unified-diff.ts` (exact replacements with `replaceAll`, unified diff @@ hunks, and `dryRun` diff preview) and `init-prompt.ts` generating dynamic init payloads (rules, git metadata, depth-2 tree, available tools, skills, edit safety notes).
+  - Built unified `ToolRegistry` with all built-in tools (`read_file` with head/tail/line ranges/line numbers/virtual skills, `write_file`, `edit_file`, `search_files`, `search_code`, `execute_command`, `attach_file`, `run_in_terminal`, `terminal_session`), Folder Jail enforcement, and dual execution modes (`stage` vs `auto-apply-checkpoint`).
+  - Added `tests/tool-engine.test.ts` (41/41 total tests pass across 23 suites).
+- **Cross-Deps Impacted:** `tool-protocol.ts`, `tool-registry.ts`, `init-prompt.ts` ready to replace fragile `elixir-*` tags across `BridgeRunner` and `ApiAgent`.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 41/41 in 167ms, `build` passed) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Connect `BridgeRunner` and `ApiAgent` to `ToolRegistry` (v2.1 wiring), then build v2.2 (persistent terminal sessions + DataTransfer attachment overflow).
+
 ### 2026-12-25 | Gemini (via webcode) | Section(s): 08 (Packaging & Cross-OS CI — Draft 1 Complete)
 - **Files:** `electron-builder.yml`, `.github/workflows/build.yml`, `docs/01-STATUS.md`, `docs/sections/08-packaging-ci.md`, `docs/CHANGELOG-AI.md`
 - **Summary:**

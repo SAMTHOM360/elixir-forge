@@ -21,6 +21,7 @@ import {
   type ContextFileSpec,
   type CreateCustomAdapterInputDto,
   type CreateTabInputDto,
+  type EditExecutionModeDto,
   type ElixirApi,
   type HandoffBriefDto,
   type HandoffBriefRequestDto,
@@ -176,7 +177,17 @@ const api: ElixirApi = {
   runTerminalCommand: (input: TerminalRunInputDto): Promise<TerminalRunResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_RUN, input),
   abortTerminalCommand: (runId: string): Promise<boolean> =>
-    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_ABORT, runId)
+    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_ABORT, runId),
+  getToolEditMode: (): Promise<EditExecutionModeDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TOOLS_GET_EDIT_MODE),
+  setToolEditMode: (mode: EditExecutionModeDto): Promise<EditExecutionModeDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TOOLS_SET_EDIT_MODE, mode),
+  approveAndExecuteAiCommand: (input: {
+    command: string
+    path?: string
+    approvalToken: string
+  }): Promise<{ ok: boolean; resultMarkdown: string; error?: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TOOLS_APPROVE_EXECUTE, input)
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

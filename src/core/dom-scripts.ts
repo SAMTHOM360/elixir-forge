@@ -248,6 +248,8 @@ function browserExtractResponse(cfg: {
       tag = clsMatch[1]
     } else if (headerMatch) {
       tag = headerMatch[1]
+    } else if (codeText.includes('"mcp_action"') && codeText.includes('"call"')) {
+      tag = 'json'
     } else if (codeText.includes('<<<<<<< SEARCH') && /^\s*path\s*:/m.test(codeText)) {
       tag = 'elixir-patch'
     } else if (

@@ -53,7 +53,10 @@ export const IPC_CHANNELS = {
   TERMINAL_EVALUATE: 'terminal:evaluate',
   TERMINAL_APPROVE_ONCE: 'terminal:approve-once',
   TERMINAL_RUN: 'terminal:run',
-  TERMINAL_ABORT: 'terminal:abort'
+  TERMINAL_ABORT: 'terminal:abort',
+  TOOLS_GET_EDIT_MODE: 'tools:get-edit-mode',
+  TOOLS_SET_EDIT_MODE: 'tools:set-edit-mode',
+  TOOLS_APPROVE_EXECUTE: 'tools:approve-execute'
 } as const
 
 export interface AppInfo {
@@ -237,6 +240,7 @@ export interface BridgeSendInputDto {
   contextRelPaths?: string[]
   contextItems?: ContextFileSpec[]
   includeInstructions: boolean
+  includeInit?: boolean
   autoSend: boolean
 }
 
@@ -251,14 +255,27 @@ export interface BridgeCaptureOptionsDto {
   statusOnly?: boolean
 }
 
+export type EditExecutionModeDto = 'stage' | 'auto-apply-checkpoint'
+
+export interface PendingAiCommandDto {
+  callName: string
+  command: string
+  purpose: string
+  path?: string
+  assessment: CommandAssessmentDto
+  cwd: string
+}
+
 export interface BridgeCaptureResultDto {
   isGenerating: boolean
   limitWarning: string | null
   responseDigest?: string
   stagedPaths: string[]
+  appliedPaths?: string[]
   readCount: number
   searchCount: number
   followUpMarkdown: string
+  pendingCommands?: PendingAiCommandDto[]
   errors: string[]
 }
 
@@ -563,4 +580,11 @@ export interface ElixirApi {
   approveCommandOnce: (command: string) => Promise<{ token: string; cwd: string }>
   runTerminalCommand: (input: TerminalRunInputDto) => Promise<TerminalRunResultDto>
   abortTerminalCommand: (runId: string) => Promise<boolean>
+  getToolEditMode: () => Promise<EditExecutionModeDto>
+  setToolEditMode: (mode: EditExecutionModeDto) => Promise<EditExecutionModeDto>
+  approveAndExecuteAiCommand: (input: {
+    command: string
+    path?: string
+    approvalToken: string
+  }) => Promise<{ ok: boolean; resultMarkdown: string; error?: string }>
 }
