@@ -4,7 +4,8 @@
 
 ## 1. Read Before You Write (Token-Efficient Order)
 1. `docs/00-VISION.md` (on first task or any architectural choice)
-2. `docs/04-CORE-CONTEXT.md` (complete factual map of the codebase, data flows, & invariants — read before any multi-file change or revamp)
+2. `docs/04-CORE-CONTEXT.md` (complete factual map of Draft 1 codebase, data flows, & invariants)
+   - For **v2 webcode-parity** work (`mcp_action` JSON protocol, 9 tools, MCP client, Skills, overflow attachments): also read `docs/05-WEBCODE-PARITY-CAPSULE.md`.
 3. `docs/01-STATUS.md` (current phase, active task, blockers)
 4. Top 40 lines of `docs/CHANGELOG-AI.md` (latest handoff from the previous AI)
 5. Only the active `docs/sections/<xx-name>.md` file(s)
