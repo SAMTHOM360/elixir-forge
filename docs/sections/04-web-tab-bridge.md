@@ -18,6 +18,7 @@ Drive free logged-in web AI sites (AI Studio, Claude #1/#2, Qwen, GLM, and user-
 - [x] Structured response block parser (`elixir-read`, `elixir-search`, `elixir-write`, `elixir-patch` SEARCH/REPLACE)
 - [x] v2.1 `mcp_action` JSON protocol engine + `ToolRegistry` (`BridgeRunner.processTextIntoWorkspace()` + `buildInitPrompt()`)
 - [x] v2.2 `attach_file` (TXT/PNG/JPEG/WebP/GIF/PDF <=20 MB via `DataTransfer` paste/drop/`<input type="file">`) & `.txt` overflow fallback (`overflow-init.txt` / `overflow-result.txt`)
+- [x] v2.3 `BridgeRunner` injects discovered Skills into init prompts and gates non-read-only external MCP calls via `CommandApprovalModal`
 - [x] Inject prompt / detect streaming end / extract response loop (`BridgeRunner`, `dom-scripts.ts`, `BridgeComposer` + Paste Clipboard fallback)
 - [x] Real Chrome CDP attach mode (`--remote-debugging-port=9222`, `cdp-bridge.ts` + `CdpAttachModal`) for AI Studio / Google login
 - [x] Unit tests for `block-parser` and `adapter-loader` (`tests/web-tab-core.test.ts`)
@@ -27,4 +28,4 @@ Drive free logged-in web AI sites (AI Studio, Claude #1/#2, Qwen, GLM, and user-
 - **Deferred to Draft-1 polish pass:** live-verify **Qwen** and **GLM** DOM selectors, optional jailed auto-accept mode (through Staging Diff), and future Phase 4 dynamic adapter healing.
 
 ## Verification
-- `npm run typecheck` ✅ | `npm test` (47/47) ✅ | `npm run build` ✅ | Ubuntu 22 GUI live-verified (Claude + AI Studio CDP; v2.2 attachment/overflow unit-tested).
+- `npm run typecheck` ✅ | `npm test` (52/52) ✅ | `npm run build` ✅ | Ubuntu 22 GUI live-verified (Claude + AI Studio CDP; v2.2 attachment/overflow & v2.3 MCP/Skills unit-tested).

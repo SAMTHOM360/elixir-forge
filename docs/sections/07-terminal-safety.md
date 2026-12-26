@@ -23,4 +23,4 @@ Fast integrated terminal (Bash on Ubuntu 22, PowerShell/CMD on Windows 11) with 
 - Keep `node-pty` as Phase 1b/optional check in case prebuilt binaries need verification on Ubuntu 22 & Win 11.
 
 ## Verification
-- `npm run typecheck` ✅ | `npm test` (47/47 pass incl. `tests/command-guard.test.ts`, `tests/terminal-sessions.test.ts`) ✅ | `npm run build` ✅
+- `npm run typecheck` ✅ | `npm test` (52/52 pass incl. `tests/command-guard.test.ts`, `tests/terminal-sessions.test.ts`) ✅ | `npm run build` ✅
