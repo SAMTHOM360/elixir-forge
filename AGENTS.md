@@ -2,14 +2,11 @@
 
 > Follow this strictly whether you are Claude Web, Google AI Studio, Gemini, Qwen, GLM, DeepSeek, Cline, or `webcode`.
 
-## 1. Read Before You Write (Token-Efficient Order)
-1. `docs/00-VISION.md` (on first task or any architectural choice)
-2. `docs/04-CORE-CONTEXT.md` (complete factual map of Draft 1 codebase, data flows, & invariants)
-   - For **v2 webcode-parity** work (`mcp_action` JSON protocol, 9 tools, MCP client, Skills, overflow attachments): also read `docs/05-WEBCODE-PARITY-CAPSULE.md`.
-3. `docs/01-STATUS.md` (current phase, active task, blockers)
-4. Top 40 lines of `docs/CHANGELOG-AI.md` (latest handoff from the previous AI)
-5. Only the active `docs/sections/<xx-name>.md` file(s)
-6. `docs/03-DEPENDENCIES.md` (BEFORE modifying any shared type, IPC channel, adapter schema, or storage format)
+## 1. Read Before You Write (Just-in-Time, Like a Human Dev)
+- **If the prompt already supplies the current baseline:** skip upfront doc re-reads, start directly on the target files, and patch handoff docs at the end.
+- **If starting cold without a baseline:** read `docs/04-CORE-CONTEXT.md`, `docs/01-STATUS.md`, and the top 40 lines of `docs/CHANGELOG-AI.md` (add `docs/00-VISION.md` only for architectural choices, `docs/05-WEBCODE-PARITY-CAPSULE.md` only for parity protocol work, and `docs/03-DEPENDENCIES.md` only before changing a shared type, IPC channel, adapter schema, or storage format).
+- **Trace dependencies on demand:** use `search_code` and targeted `start_line`/`end_line` reads to follow real imports/callers as you encounter them rather than bulk-reading whole unrelated files or `node_modules/` speculatively. Never guess a contract or skip a real dependency.
+- **Stay on required work:** treat optional/backlog notes as deferred unless explicitly requested.
 
 ## 2. Hard Engineering Rules
 - **Cross-OS Always:** Primary = **Ubuntu 22.04**, Secondary = **Windows 11**. Never hardcode `/`, `\`, `bash`, or `powershell`. Use `node:path` and normalize workspace-relative paths to POSIX `/` internally. Preserve original file line endings (`LF` vs `CRLF`).

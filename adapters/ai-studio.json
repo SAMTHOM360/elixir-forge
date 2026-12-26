@@ -6,6 +6,7 @@
   "category": "built-in",
   "enabled": true,
   "authMode": "cdp-recommended",
+  "maxInputChars": 32000,
   "selectors": {
     "input": "ms-autosize-textarea textarea, ms-prompt-input-wrapper textarea, textarea[aria-label*='Type' i], textarea[aria-label*='prompt' i], textarea, [role='textbox'], [contenteditable]:not([contenteditable='false'])",
     "sendButton": "run-button button[aria-label='Run'], run-button button[type='submit'], ms-run-button button, button.run-button, button[aria-label='Run'], button[aria-label='Submit'], button[aria-label='Send'], button[type='submit']:not([aria-label*='settings' i])",

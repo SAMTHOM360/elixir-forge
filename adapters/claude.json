@@ -6,6 +6,7 @@
   "category": "built-in",
   "enabled": true,
   "authMode": "webview-or-cdp",
+  "maxInputChars": 18000,
   "selectors": {
     "input": "div[contenteditable='true']",
     "sendButton": "button[aria-label*='Send']",

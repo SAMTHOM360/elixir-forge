@@ -13,7 +13,8 @@ Drive free logged-in web AI sites (AI Studio, Claude #1/#2, Qwen, GLM, and user-
 - [x] `WebContentsView` tab manager with isolated `persist:<profileId>` partitions (multi-account support!)
 - [x] Tab hibernation/wake control to save RAM (plus automatic hiding behind Monaco Diff / File Preview / Modals)
 - [x] Editable `adapters/*.json` schema loader + validation (`src/core/adapter-loader.ts`)
-- [x] Starter adapters: `ai-studio`, `claude`, `qwen`, `glm`, `_template` (validated via tests)
+- [x] Starter adapters: `ai-studio`, `chatgpt`, `claude`, `deepseek`, `gemini`, `glm`, `qwen`, `_template` with tuned `maxInputChars` (validated via tests)
+- [x] v2.4 Selector self-healing helper `ApiRouter.suggestHealedSelector()` & `parseHealedSelectorJson()` (unit-tested; ready for explicit repair UI/hook)
 - [x] In-app custom site wizard (`NewTabModal.tsx`: add multi-account tabs or custom URL + selectors)
 - [x] Structured response block parser (`elixir-read`, `elixir-search`, `elixir-write`, `elixir-patch` SEARCH/REPLACE)
 - [x] v2.1 `mcp_action` JSON protocol engine + `ToolRegistry` (`BridgeRunner.processTextIntoWorkspace()` + `buildInitPrompt()`)
@@ -28,4 +29,4 @@ Drive free logged-in web AI sites (AI Studio, Claude #1/#2, Qwen, GLM, and user-
 - **Deferred to Draft-1 polish pass:** live-verify **Qwen** and **GLM** DOM selectors, optional jailed auto-accept mode (through Staging Diff), and future Phase 4 dynamic adapter healing.
 
 ## Verification
-- `npm run typecheck` ✅ | `npm test` (52/52) ✅ | `npm run build` ✅ | Ubuntu 22 GUI live-verified (Claude + AI Studio CDP; v2.2 attachment/overflow & v2.3 MCP/Skills unit-tested).
+- `npm run typecheck` ✅ | `npm test` (53/53) ✅ | `npm run build` ✅ | Ubuntu 22 GUI live-verified (Claude + AI Studio CDP; v2.2 attachment/overflow, v2.3 MCP/Skills, & v2.4 adapters/selector-heal unit-tested).

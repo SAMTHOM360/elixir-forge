@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-26 | Gemini (via webcode) | Section(s): 01, 04, 06, v2 (v2.4 Modular Hooks, Editable Monaco Editor & Adapter Expansion)
+- **Files:** `src/renderer/src/hooks/{useWorkspaceStaging,useBridgeTabs,useApiAgentChat,useTerminalAndApproval}.ts`, `src/renderer/src/App.tsx`, `src/renderer/src/components/{FilePreviewPane,MonacoCodeEditor}.tsx`, `src/renderer/src/index.css`, `adapters/{ai-studio,chatgpt,claude,deepseek,gemini,glm,qwen}.json`, `src/core/api-router.ts`, `tests/{web-tab-core,api-router}.test.ts`, `docs/*`
+- **Summary:**
+  - Extracted `App.tsx` (~1,400L -> ~490L) into 4 cohesive custom hooks (`useWorkspaceStaging`, `useBridgeTabs`, `useApiAgentChat`, `useTerminalAndApproval`) without altering behavior or breaking `showingOverlay` native view hiding.
+  - Upgraded `FilePreviewPane.tsx` to lazy-load an offline editable Monaco editor (`MonacoCodeEditor.tsx`, sharing the lazy `monaco-setup` chunk with `MonacoDiffPane.tsx`), preserving right-click "Add Selection to AI Context" (1-based line ranges incl. column-1 triple-click trim), context-line highlight decorations, read-only lock on sensitive files, dirty state, `Revert`, `Stage Edit` (`Ctrl+S`), and `Save + Checkpoint` (always passing through `StagingQueue` + `CheckpointStore`).
+  - Added `adapters/{chatgpt,gemini,deepseek}.json` and tuned `maxInputChars` across all 7 starter adapters (`ai-studio` 32k, `gemini` 28k, `chatgpt`/`deepseek`/`glm`/`qwen` 24k, `claude` 18k); added unit-tested `ApiRouter.suggestHealedSelector()` & `parseHealedSelectorJson()` for safe CSS selector self-healing.
+- **Cross-Deps Impacted:** `06-api-router` (`suggestHealedSelector`, `parseHealedSelectorJson`); no IPC channels or storage schemas changed.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 53/53 in ~604ms, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Live GUI verification of v2.2–v2.4, then Self-Hosting Milestone (open `elixir-forge` inside ElixirForge).
+
 ### 2026-12-26 | Gemini (via webcode) | Section(s): 01, 04, 06, v2 (v2.3 External MCP Client + Skills Loader)
 - **Files:** `src/core/mcp-client.ts`, `src/core/skills-loader.ts`, `src/main/ipc/mcp.ts`, `src/main/tool-runtime.ts`, `src/main/index.ts`, `src/main/tabs/bridge-runner.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/components/McpModal.tsx`, `src/renderer/src/App.tsx`, `tests/mcp-skills.test.ts`, `docs/*`
 - **Summary:**

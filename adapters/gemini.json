@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "gemini",
+  "name": "Gemini Web",
+  "url": "https://gemini.google.com/app",
+  "category": "built-in",
+  "enabled": true,
+  "authMode": "cdp-recommended",
+  "maxInputChars": 28000,
+  "selectors": {
+    "input": "rich-textarea .ql-editor[contenteditable='true'], .ql-editor[contenteditable='true'], rich-textarea [contenteditable='true'], div[contenteditable='true'], textarea",
+    "sendButton": "button.send-button, button[aria-label*='Send' i], button[mattooltip*='Send' i], button[type='submit']",
+    "responseContainer": "model-response message-content, .model-response-text, model-response, message-content, main",
+    "stopButton": "button[aria-label*='Stop' i], button.stop-button"
+  },
+  "limitKeywords": [
+    "rate limit",
+    "quota",
+    "usage limit",
+    "too many requests",
+    "try again later"
+  ],
+  "notes": "Starter adapter for Gemini Web. Chrome CDP attach recommended if Google blocks embedded sign-in."
+}

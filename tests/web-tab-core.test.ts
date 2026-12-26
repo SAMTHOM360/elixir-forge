@@ -23,10 +23,12 @@ describe('adapter-loader', () => {
     const res = await loadAdaptersFromDirs([repoAdaptersDir])
     assert.equal(res.issues.length, 0)
     const ids = res.adapters.map((a) => a.id)
-    assert.equal(ids.includes('ai-studio'), true)
-    assert.equal(ids.includes('claude'), true)
-    assert.equal(ids.includes('qwen'), true)
-    assert.equal(ids.includes('glm'), true)
+    for (const expectedId of ['ai-studio', 'chatgpt', 'claude', 'deepseek', 'gemini', 'glm', 'qwen']) {
+      assert.equal(ids.includes(expectedId), true, `Missing starter adapter: ${expectedId}`)
+      const adapter = res.adapters.find((a) => a.id === expectedId)
+      assert.equal(typeof adapter?.maxInputChars, 'number', `Missing maxInputChars on ${expectedId}`)
+      assert.equal((adapter?.maxInputChars ?? 0) >= 10000, true, `Unexpectedly low maxInputChars on ${expectedId}`)
+    }
     // Template _template.json must be skipped automatically
     assert.equal(ids.includes('custom-example'), false)
   })

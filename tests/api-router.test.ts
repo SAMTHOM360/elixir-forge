@@ -4,6 +4,7 @@ import {
   ApiRouter,
   buildChatCompletionsUrl,
   buildModelsUrl,
+  parseHealedSelectorJson,
   PROVIDER_PRESETS,
   redactApiKey,
   type ProviderConfig
@@ -228,5 +229,55 @@ describe('ApiRouter fallback chain', () => {
     const testRes = await router.testProvider(provider)
     assert.equal(testRes.ok, false)
     assert.match(testRes.error ?? '', /ECONNREFUSED/)
+  })
+
+  it('parses and suggests healed adapter CSS selectors safely', async () => {
+    assert.deepEqual(
+      parseHealedSelectorJson('```json\n{"selector":"#prompt-box","reason":"new id"}\n```'),
+      { selector: '#prompt-box', reason: 'new id' }
+    )
+    assert.equal(parseHealedSelectorJson('{"selector":"<script>alert(1)</script>"}'), null)
+    assert.equal(parseHealedSelectorJson('{"selector":"a;b"}'), null)
+    assert.equal(parseHealedSelectorJson('not json'), null)
+
+    const mockFetch: typeof fetch = async () =>
+      makeResponse(200, {
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                selector: "textarea[data-testid='composer']",
+                reason: 'Matched composer textarea'
+              })
+            }
+          }
+        ]
+      })
+    const router = new ApiRouter(mockFetch)
+    const res = await router.suggestHealedSelector(
+      {
+        adapterName: 'Test Site',
+        url: 'https://example.com/chat',
+        role: 'input',
+        failedSelector: '#old-input',
+        domSnippet: '<textarea data-testid="composer"></textarea>'
+      },
+      [
+        {
+          id: 'p1',
+          name: 'Local',
+          preset: 'omniroute',
+          baseUrl: 'http://127.0.0.1:20128/v1',
+          model: 'auto',
+          apiKey: '',
+          enabled: true,
+          priority: 1,
+          requiresKey: false
+        }
+      ]
+    )
+    assert.equal(res.ok, true)
+    assert.equal(res.selector, "textarea[data-testid='composer']")
+    assert.equal(res.reason, 'Matched composer textarea')
   })
 })

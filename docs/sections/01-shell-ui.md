@@ -14,6 +14,8 @@ Deliver a sleek, fast, dark-first 3-pane IDE shell (Left: workspace/memory, Cent
 - [~] 3-pane layout + collapsible bottom terminal drawer (pane resizing pending)
 - [x] Clean dark theme tokens (Tailwind CSS v4) + crisp icons (`lucide-react`)
 - [x] Lazy-load Monaco Diff Editor chunk on demand (`React.lazy` + `Suspense`, offline bundled)
+- [x] v2.4 Modular renderer hooks extracted from `App.tsx` (`src/renderer/src/hooks/{useWorkspaceStaging,useBridgeTabs,useApiAgentChat,useTerminalAndApproval}.ts`)
+- [x] v2.4 Editable lazy-loaded Monaco code editor in `FilePreviewPane.tsx` + `MonacoCodeEditor.tsx` (preserves right-click line-range context menu, context-line decorations, sensitive read-only lock, dirty state, `Revert`, `Stage Edit` / `Ctrl+S`, and `Save + Checkpoint`)
 - [x] `StagingPane` edit-mode toggle (`Review Diff` vs `Auto-Apply (Checkpoint)`) & `McpModal` (MCP Servers + Skills tabs, gated in `showingOverlay`)
 - [ ] Pending-changes badge counter & quick filter
 - [ ] Keyboard shortcuts for switching panes, tabs, accepting/rejecting diffs, and opening handoff modal

@@ -1,18 +1,18 @@
 # ElixirForge — Live Status Dashboard
 
-- **Project Stage:** v2 Webcode Parity — External MCP Client & Skills Loader Complete
+- **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-26
-- **Last Working State:** v2.3 Complete (`typecheck` PASS, `npm test` 52/52 PASS across 28 suites, `build` clean). Added zero-dep `McpClientManager` (`src/core/mcp-client.ts` supporting `stdio`, `http`, `sse` JSON-RPC 2.0 + `<serverId>:<toolName>` registration + approval gating), `src/main/ipc/mcp.ts` (`userData/mcp.json` mode `0o600`), `src/core/skills-loader.ts` (`.agents/skills`, `.codex/skills`, and read-only `.elixir-forge/builtin-skills`), and `McpModal.tsx` (wired into header + `showingOverlay`).
-- **Active Task:** Build v2.4 (modular state hooks, editable Monaco editor, adapter expansion).
-- **Next Immediate Step:** Extract `src/renderer/src/App.tsx` state into focused hooks, upgrade `FilePreviewPane.tsx` to lazy-loaded editable Monaco editor, and add `chatgpt.json` / `gemini.json` / `deepseek.json` adapters.
+- **Last Working State:** v2.4 Complete (`typecheck` PASS, `npm test` 53/53 PASS across 28 suites, `build` clean). Extracted `App.tsx` into 4 modular hooks (`src/renderer/src/hooks/`), upgraded `FilePreviewPane.tsx` to lazy-loaded editable offline Monaco (`MonacoCodeEditor.tsx`) with right-click context selection + `Stage Edit` / `Save + Checkpoint`, expanded `adapters/` to 7 starter platforms (`ai-studio`, `chatgpt`, `claude`, `deepseek`, `gemini`, `glm`, `qwen`) with tuned `maxInputChars`, and added `ApiRouter.suggestHealedSelector()`.
+- **Active Task:** v2.4 complete (awaiting user review/commit confirmation).
+- **Next Immediate Step:** Live GUI verification of v2.2–v2.4 (Monaco code editor editing/staging, `DataTransfer` attachments, MCP servers, new adapters), then Self-Hosting Milestone (open `elixir-forge` inside ElixirForge).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 
 | # | Section | Status | Phase | Ubuntu 22 | Win 11 | Last AI |
 |---|---|---|---|---|---|---|
-| 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[~]` | P1 | GUI Verified | - | Gemini |
+| 01 | Shell & UI (`docs/sections/01-shell-ui.md`) | `[x]` | P1 | Build+Types OK (v2.4) | - | Gemini |
 | 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[x]` | P2 | GUI Verified (Claude+AI Studio) | - | Gemini |

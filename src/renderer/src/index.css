@@ -23,3 +23,11 @@ body,
   scrollbar-width: thin;
   scrollbar-color: #29354d transparent;
 }
+
+.elixir-context-line {
+  background-color: rgba(99, 102, 241, 0.12);
+}
+
+.elixir-context-gutter {
+  border-left: 2px solid rgba(129, 140, 248, 0.85);
+}

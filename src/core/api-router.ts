@@ -639,4 +639,89 @@ export class ApiRouter {
       providers
     )
   }
+
+  async suggestHealedSelector(
+    req: SelectorHealRequest,
+    providers: ProviderConfig[]
+  ): Promise<SelectorHealResult> {
+    const clippedDom = req.domSnippet.length > 8000 ? req.domSnippet.slice(0, 8000) : req.domSnippet
+    const res = await this.complete(
+      {
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You repair broken CSS selectors for web AI chat interfaces. Given a DOM snippet, return ONLY a compact JSON object {"selector":"<valid CSS selector>","reason":"<brief reason>"} with no markdown prose.'
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              adapterName: req.adapterName,
+              url: req.url,
+              role: req.role,
+              failedSelector: req.failedSelector,
+              domSnippet: clippedDom
+            })
+          }
+        ],
+        temperature: 0.1,
+        maxTokens: 256
+      },
+      providers
+    )
+    if (!res.ok) {
+      return { ok: false, error: res.error ?? 'Selector healing completion failed.' }
+    }
+    const parsed = parseHealedSelectorJson(res.content)
+    if (!parsed) {
+      return { ok: false, error: 'Model did not return a valid CSS selector JSON object.' }
+    }
+    return {
+      ok: true,
+      selector: parsed.selector,
+      reason: parsed.reason,
+      providerName: res.providerName,
+      model: res.model
+    }
+  }
+}
+
+export type AdapterSelectorRole = 'input' | 'sendButton' | 'responseContainer' | 'stopButton'
+
+export interface SelectorHealRequest {
+  adapterName: string
+  url: string
+  role: AdapterSelectorRole
+  failedSelector: string
+  domSnippet: string
+}
+
+export interface SelectorHealResult {
+  ok: boolean
+  selector?: string
+  reason?: string
+  providerName?: string
+  model?: string
+  error?: string
+}
+
+export function parseHealedSelectorJson(raw: string): { selector: string; reason?: string } | null {
+  const stripped = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim()
+  try {
+    const obj = JSON.parse(stripped) as Record<string, unknown>
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null
+    if (typeof obj.selector !== 'string') return null
+    const selector = obj.selector.trim()
+    if (!selector || selector.length > 300 || /[\r\n;]/.test(selector) || /<script/i.test(selector)) {
+      return null
+    }
+    const reason = typeof obj.reason === 'string' && obj.reason.trim() ? obj.reason.trim() : undefined
+    return { selector, reason }
+  } catch {
+    return null
+  }
 }

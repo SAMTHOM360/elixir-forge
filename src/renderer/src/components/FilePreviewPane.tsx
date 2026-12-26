@@ -1,6 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, FileCode2, FilePlus2, Plus, Trash2, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Check,
+  Copy,
+  FileCode2,
+  FilePlus2,
+  GitPullRequest,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X
+} from 'lucide-react'
 import type { WorkspaceFileResult } from '@shared/ipc'
+import type { EditorContextMenuPayload } from './MonacoCodeEditor'
+
+const MonacoCodeEditor = lazy(() => import('./MonacoCodeEditor'))
 
 export interface NumericLineRange {
   start: number
@@ -56,51 +69,6 @@ export function removeLineRangeToken(existingSpec: string, tokenToRemove: string
   return kept.map(formatRangeToken).join(', ')
 }
 
-function isLineSelected(lineNum: number, ranges: NumericLineRange[]): boolean {
-  return ranges.some((r) => lineNum >= r.start && lineNum <= r.end)
-}
-
-function findLineElement(node: Node | null, container: HTMLElement): HTMLElement | null {
-  let cur: Node | null = node
-  while (cur && cur !== container) {
-    if (cur instanceof HTMLElement && cur.dataset.line) {
-      return cur
-    }
-    cur = cur.parentNode
-  }
-  return null
-}
-
-function getSelectionLineRange(container: HTMLElement): {
-  range: NumericLineRange
-  text: string
-} | null {
-  const sel = window.getSelection()
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null
-  const text = sel.toString()
-  if (!text.trim()) return null
-
-  const domRange = sel.getRangeAt(0)
-  if (!container.contains(domRange.commonAncestorContainer)) return null
-
-  const startEl = findLineElement(domRange.startContainer, container)
-  const endEl = findLineElement(domRange.endContainer, container)
-  if (!startEl || !endEl) return null
-
-  const startLine = Number.parseInt(startEl.dataset.line ?? '', 10)
-  let endLine = Number.parseInt(endEl.dataset.line ?? '', 10)
-  if (!Number.isFinite(startLine) || !Number.isFinite(endLine)) return null
-
-  // Chromium triple-click often puts the range end at offset 0 of the next line.
-  if (endLine > startLine && domRange.endOffset === 0) {
-    endLine -= 1
-  }
-
-  const start = Math.min(startLine, endLine)
-  const end = Math.max(startLine, endLine)
-  return { range: { start, end }, text }
-}
-
 interface ContextMenuState {
   x: number
   y: number
@@ -113,9 +81,12 @@ interface FilePreviewPaneProps {
   activeRangeSpec: string | undefined
   isInContext: boolean
   scrollToLine: { line: number; nonce: number } | null
+  busy?: boolean
   onAddLineRange: (relPath: string, range: NumericLineRange) => void
   onAddFullFile: (relPath: string) => void
   onRemoveFromContext: (relPath: string) => void
+  onStageEdit?: (relPath: string, proposedContent: string) => Promise<unknown>
+  onSaveWithCheckpoint?: (relPath: string, proposedContent: string) => Promise<boolean>
   onClose: () => void
 }
 
@@ -124,31 +95,34 @@ export default function FilePreviewPane({
   activeRangeSpec,
   isInContext,
   scrollToLine,
+  busy = false,
   onAddLineRange,
   onAddFullFile,
   onRemoveFromContext,
+  onStageEdit,
+  onSaveWithCheckpoint,
   onClose
 }: FilePreviewPaneProps) {
-  const scrollRef = useRef<HTMLDivElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [menu, setMenu] = useState<ContextMenuState | null>(null)
+  const [draftContent, setDraftContent] = useState<string>(file.content)
 
-  const lines = useMemo(() => file.content.split(/\r?\n/), [file.content])
+  useEffect(() => {
+    setDraftContent(file.content)
+    setMenu(null)
+  }, [file.relPath, file.content])
+
+  const isDirty = !file.sensitive && draftContent !== file.content
+  const lineCount = useMemo(() => draftContent.split(/\r?\n/).length, [draftContent])
+  const tokenEstimate = useMemo(
+    () => Math.max(1, Math.ceil(draftContent.length / 4)),
+    [draftContent]
+  )
   const parsedRanges = useMemo(
     () => (activeRangeSpec ? parseRangeTokens(activeRangeSpec) : []),
     [activeRangeSpec]
   )
   const isFullFileInContext = isInContext && !activeRangeSpec?.trim()
-
-  useEffect(() => {
-    setMenu(null)
-  }, [file.relPath])
-
-  useEffect(() => {
-    if (!scrollToLine || !scrollRef.current) return
-    const row = scrollRef.current.querySelector<HTMLElement>(`[data-line="${scrollToLine.line}"]`)
-    row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [scrollToLine, file.relPath])
 
   useEffect(() => {
     if (!menu) return
@@ -172,86 +146,129 @@ export default function FilePreviewPane({
     }
   }, [menu])
 
-  const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    const container = scrollRef.current
-    const hit = container ? getSelectionLineRange(container) : null
+  const handleContextMenuRequest = useCallback((payload: EditorContextMenuPayload) => {
     const menuWidth = 252
-    const menuHeight = hit ? 148 : 88
-    const clampedX = Math.max(8, Math.min(e.clientX, window.innerWidth - menuWidth))
-    const clampedY = Math.max(8, Math.min(e.clientY, window.innerHeight - menuHeight))
+    const menuHeight = payload.selectedRange ? 148 : 88
+    const clampedX = Math.max(8, Math.min(payload.x, window.innerWidth - menuWidth))
+    const clampedY = Math.max(8, Math.min(payload.y, window.innerHeight - menuHeight))
     setMenu({
       x: clampedX,
       y: clampedY,
-      selectedRange: hit?.range ?? null,
-      selectedText: hit?.text ?? ''
+      selectedRange: payload.selectedRange,
+      selectedText: payload.selectedText
     })
-  }
+  }, [])
+
+  const handleStage = useCallback(() => {
+    if (!isDirty || file.sensitive || busy || !onStageEdit) return
+    void onStageEdit(file.relPath, draftContent)
+  }, [busy, draftContent, file.relPath, file.sensitive, isDirty, onStageEdit])
+
+  const handleSave = useCallback(() => {
+    if (!isDirty || file.sensitive || busy || !onSaveWithCheckpoint) return
+    void onSaveWithCheckpoint(file.relPath, draftContent)
+  }, [busy, draftContent, file.relPath, file.sensitive, isDirty, onSaveWithCheckpoint])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Header */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-forge-border bg-forge-panel/40 px-3 text-[11px]">
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-forge-border bg-forge-panel/60 px-3 text-[11px]">
         <div className="flex min-w-0 items-center gap-2">
           <FileCode2 className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
           <span className="truncate font-mono text-slate-200">{file.relPath}</span>
           <span className="rounded bg-forge-elevated px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
             {file.eol.toUpperCase()}
           </span>
-          <span className="font-mono text-[10px] text-slate-500">
-            ~{file.tokenEstimate} tok · {lines.length} lines
+          <span className="hidden font-mono text-[10px] text-slate-500 sm:inline">
+            ~{tokenEstimate} tok · {lineCount} lines
           </span>
-          {file.sensitive && (
-            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] text-amber-300">
-              Sensitive
+          {file.sensitive ? (
+            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-medium text-amber-300">
+              Sensitive · Read-Only
             </span>
-          )}
+          ) : isDirty ? (
+            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200 ring-1 ring-amber-400/30">
+              Modified
+            </span>
+          ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {!file.sensitive && (
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!file.sensitive && isDirty && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDraftContent(file.content)}
+                className="flex items-center gap-1 rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-slate-300 hover:border-slate-500 hover:text-white disabled:opacity-40"
+                title="Discard unsaved editor changes"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Revert</span>
+              </button>
+              {onStageEdit && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleStage}
+                  className="flex items-center gap-1 rounded bg-indigo-500/20 px-2 py-0.5 text-[10px] font-medium text-indigo-200 ring-1 ring-indigo-400/30 hover:bg-indigo-500/30 disabled:opacity-40"
+                  title="Queue changes into Staging Diff (Ctrl/Cmd+S)"
+                >
+                  <GitPullRequest className="h-3 w-3" />
+                  <span>Stage Edit</span>
+                </button>
+              )}
+              {onSaveWithCheckpoint && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleSave}
+                  className="flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-200 ring-1 ring-emerald-400/30 hover:bg-emerald-500/30 disabled:opacity-40"
+                  title="Apply via Staging Queue with Checkpoint snapshot"
+                >
+                  <Check className="h-3 w-3" />
+                  <span>Save + Checkpoint</span>
+                </button>
+              )}
+            </>
+          )}
+          {!file.sensitive && !isDirty && (
             <span className="hidden text-[10px] text-slate-500 lg:inline">
-              Highlight code &rarr; Right-click &rarr; Add to AI Context
+              Right-click selection &rarr; Add to AI Context · Ctrl+S stages edits
             </span>
           )}
           <button
             type="button"
             onClick={onClose}
             className="rounded p-1 text-slate-400 hover:bg-forge-elevated hover:text-slate-100"
-            title="Close preview"
+            title="Close editor"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Code Body */}
-      <div
-        ref={scrollRef}
-        onContextMenu={handleContextMenu}
-        onScroll={() => menu && setMenu(null)}
-        className="min-h-0 flex-1 select-text overflow-auto p-3 font-mono text-[11px] leading-5 text-slate-300"
+      {/* Lazy-Loaded Offline Monaco Code Editor */}
+      <Suspense
+        fallback={
+          <div className="flex flex-1 items-center justify-center bg-[#0b0e14] text-xs text-slate-400">
+            Loading Monaco Code Editor...
+          </div>
+        }
       >
-        {lines.map((lineText, idx) => {
-          const lineNum = idx + 1
-          const highlighted = isFullFileInContext || isLineSelected(lineNum, parsedRanges)
-          return (
-            <div
-              key={lineNum}
-              data-line={lineNum}
-              className={`flex border-l-2 transition-colors ${
-                highlighted
-                  ? 'border-indigo-400/80 bg-indigo-500/10'
-                  : 'border-transparent hover:bg-forge-elevated/40'
-              }`}
-            >
-              <span className="w-12 shrink-0 select-none pr-3 text-right text-slate-600">
-                {lineNum}
-              </span>
-              <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all">{lineText || ' '}</pre>
-            </div>
-          )
-        })}
-      </div>
+        <MonacoCodeEditor
+          relPath={file.relPath}
+          value={draftContent}
+          readOnly={file.sensitive}
+          highlightedRanges={parsedRanges}
+          highlightAll={isFullFileInContext}
+          scrollToLine={scrollToLine}
+          onChange={setDraftContent}
+          onSaveShortcut={handleStage}
+          onContextMenuRequest={handleContextMenuRequest}
+          onUserInteract={() => menu && setMenu(null)}
+        />
+      </Suspense>
 
       {/* Custom Right-Click Context Menu */}
       {menu && (

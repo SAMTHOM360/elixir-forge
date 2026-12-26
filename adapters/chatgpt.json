@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "chatgpt",
+  "name": "ChatGPT",
+  "url": "https://chatgpt.com/",
+  "category": "built-in",
+  "enabled": true,
+  "authMode": "webview-or-cdp",
+  "maxInputChars": 24000,
+  "selectors": {
+    "input": "#prompt-textarea, div[contenteditable='true']#prompt-textarea, textarea[name='prompt-textarea'], div[contenteditable='true'], textarea",
+    "sendButton": "button[data-testid='send-button'], button[aria-label*='Send' i], button[type='submit']",
+    "responseContainer": "[data-message-author-role='assistant'], article[data-testid^='conversation-turn-'] .markdown, .markdown.prose, main",
+    "stopButton": "button[data-testid='stop-button'], button[aria-label*='Stop' i]"
+  },
+  "limitKeywords": [
+    "rate limit",
+    "usage cap",
+    "you've reached your",
+    "limit reached",
+    "too many requests",
+    "try again later"
+  ],
+  "notes": "Starter adapter for ChatGPT web. Supports isolated partitions or Chrome CDP attach."
+}

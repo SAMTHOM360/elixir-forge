@@ -44,16 +44,17 @@
 - `src/main/tabs/`: `tab-manager.ts` (`WebContentsView` with `persist:elixir-<id>` partitions, hibernation, `userData/tabs.json`, resolves `process.resourcesPath/adapters` when packaged), `cdp-bridge.ts` (zero-dep Chrome port `9222` HTTP+WebSocket), `bridge-runner.ts` (init prompt w/ skills + all 9 tools, `attachFileToTarget()`, automatic `.txt` overflow attachment into `.elixir-forge/cache/overflow-{init,result}.txt` when exceeding `adapter.maxInputChars` / 25k, auto-nav from `/`/`/welcome`/`/apps` to `adapter.url`, `statusOnly` + `responseDigest` capture, `ToolRegistry` execution + approval queueing for `execute_command`, `run_in_terminal`, and non-read-only MCP calls).
 
 ### Renderer UI (`src/renderer/src/`)
-- `App.tsx` (~1,370L): central state container + 3-pane layout + header (`API Router`, `MCP & Skills`, `Handoff`, `Terminal`) + `watchAndCapture()` Auto-Capture/Auto-Reply loop.
+- `App.tsx` (~490L): lean layout & composition shell + header (`API Router`, `MCP & Skills`, `Handoff`, `Terminal`) + `showingOverlay` guard.
+- `hooks/`: `useWorkspaceStaging.ts` (tree, context slices, file preview/editor staging, checkpoints, memory), `useBridgeTabs.ts` (adapters, tabs, CDP attach, `watchAndCapture()`), `useApiAgentChat.ts` (API Agent streaming chat + provider count), `useTerminalAndApproval.ts` (terminal drawer + `CommandApprovalModal` execution).
 - **Left Pane:** `WorkspacePane.tsx` (397L, tree, filter, context slice chips), `SharedMemoryPanel.tsx` (315L, collapsible Goal/Next/Error/Checklist/Decisions/Log).
-- **Center Pane:** `WebTabsPane.tsx` (364L, tab strip + `API Chat` pill + `ResizeObserver` native view bounds), `BridgeComposer.tsx` (278L), `FilePreviewPane.tsx` (330L, right-click text-selection menu -> multi-range context slices), `ApiChatPane.tsx` (306L, SSE streaming chat), `MonacoDiffPane.tsx` (162L, lazy-loaded offline side-by-side diff), `SimpleDiffView.tsx` (181L).
+- **Center Pane:** `WebTabsPane.tsx` (364L, tab strip + `API Chat` pill + `ResizeObserver` native view bounds), `BridgeComposer.tsx` (278L), `FilePreviewPane.tsx` (lazy-loads `MonacoCodeEditor.tsx`, editable offline Monaco with context-line decorations, right-click selection menu -> multi-range slices, sensitive read-only lock, `Revert`, `Stage Edit` / `Ctrl+S`, `Save + Checkpoint`), `ApiChatPane.tsx` (306L, SSE streaming chat), `MonacoDiffPane.tsx` (162L, lazy-loaded offline side-by-side diff), `SimpleDiffView.tsx` (181L).
 - **Right Pane:** `StagingPane.tsx` (pending queue + `Review Diff` / `Auto-Apply (Checkpoint)` editMode toggle + Accept/Reject + Checkpoints rollback).
 - **Bottom & Modals:** `TerminalPane.tsx`, `CommandApprovalModal.tsx` (handles `execute_command`, `run_in_terminal`, and non-read-only MCP tool approvals), `HandoffModal.tsx`, `ProvidersModal.tsx`, `McpModal.tsx` (MCP Servers + Skills tabs), `NewTabModal.tsx`, `CdpAttachModal.tsx`.
 
 ### Adapters, Packaging & Tests
-- `adapters/`: `ai-studio.json`, `claude.json`, `qwen.json`, `glm.json`, `_template.json`.
+- `adapters/`: `ai-studio.json`, `chatgpt.json`, `claude.json`, `deepseek.json`, `gemini.json`, `glm.json`, `qwen.json`, `_template.json` (all starter adapters have tuned `maxInputChars`).
 - `electron-builder.yml`, `.github/workflows/build.yml` (`ubuntu-22.04` & `windows-latest`).
-- `tests/`: `api-agent`, `api-router`, `command-guard`, `dom-scripts`, `mcp-skills`, `memory-handoff`, `staging-diff`, `terminal-sessions`, `tool-engine`, `web-tab-core`, `workspace-jail` (11 test files, 28 suites, **52/52 pass**).
+- `tests/`: `api-agent`, `api-router`, `command-guard`, `dom-scripts`, `mcp-skills`, `memory-handoff`, `staging-diff`, `terminal-sessions`, `tool-engine`, `web-tab-core`, `workspace-jail` (11 test files, 28 suites, **53/53 pass**).
 
 ## 3. Core Data Flows & Non-Negotiable Invariants
 1. **Native View Z-Order (`showingOverlay`):** Electron `WebContentsView` sits above DOM elements. `App.tsx` **must** include every overlay/modal/center-mode (`activeEdit`, `previewFile`, `apiChatActive`, `newTabModalOpen`, `cdpModalOpen`, `handoffModalOpen`, `providersModalOpen`, `mcpModalOpen`, `pendingApproval`) inside `showingOverlay` so `WebTabsViewport` hides the native browser view cleanly.
@@ -65,10 +66,8 @@
    - Node 22 `fetch()` hides socket failures (`ECONNREFUSED`) inside `err.cause` (`describeNetworkError()` unwraps it).
 5. **Secrets & State Separation:** Workspace state lives in `<root>/.elixir-forge/{checkpoints,memory,cache}/` (gitignored); API keys, MCP server configs/headers/env, & tab cookies live strictly in Electron `userData` (`providers.json` encrypted via `safeStorage`, `mcp.json` mode `0o600`, `tabs.json`, `chrome-cdp-profile/`).
 
-## 4. Factual v2.3 Baseline Limits (What Remains for v2.4+)
-- `App.tsx` (~1,370L) owns nearly all renderer state directly (no hooks/store extraction yet — queued for v2.4).
-- `FilePreviewPane` is a read-only `<pre>` viewer (editable lazy-loaded Monaco editor queued for v2.4).
+## 4. Factual v2.4 Baseline Limits
 - `TerminalPane` UI drawer runs one process per command (AI tools use `TerminalSessionManager` with persistent pipes & 2,000-line ring buffer; interactive `xterm.js` + `node-pty` optional later).
 - `ApiAgent` executes safe `execute_command` / `run_in_terminal` / `terminal_session` and read-only MCP tools, and rejects `caution`/non-read-only calls (Web Tab / CDP flow opens `CommandApprovalModal`).
-- `adapters/` currently ships `ai-studio`, `claude`, `qwen`, `glm` (`chatgpt`, `gemini`, `deepseek` queued for v2.4).
-- Live GUI verification is still pending for v2.2 `DataTransfer` attachment/overflow, v2.3 `McpModal` / external MCP servers, `qwen.json`/`glm.json` selectors, and Windows 11 builds (`SIGINT`/`taskkill`).
+- `ApiRouter.suggestHealedSelector()` is implemented and unit-tested, but not yet wired to an automatic UI repair button on live selector failures.
+- Live GUI verification is still pending for v2.2 `DataTransfer` attachment/overflow, v2.3 `McpModal` / external MCP servers, v2.4 editable `MonacoCodeEditor` + new `chatgpt`/`gemini`/`deepseek` adapters, `qwen.json`/`glm.json` selectors, and Windows 11 builds (`SIGINT`/`taskkill`).
