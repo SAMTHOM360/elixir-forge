@@ -7,6 +7,7 @@ import { registerTerminalIpcHandlers } from './ipc/terminal'
 import { registerWorkspaceIpcHandlers } from './ipc/workspace'
 import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ipc/staging'
 import { registerTabIpcHandlers } from './ipc/tabs'
+import { registerToolIpcHandlers } from './tool-runtime'
 import { TabManager } from './tabs/tab-manager'
 
 let mainWindow: BrowserWindow | null = null
@@ -78,6 +79,7 @@ app.whenReady().then(() => {
   registerMemoryIpcHandlers()
   registerProviderIpcHandlers()
   registerTerminalIpcHandlers()
+  registerToolIpcHandlers()
   registerTabIpcHandlers(tabManager)
   mainWindow = createMainWindow()
 

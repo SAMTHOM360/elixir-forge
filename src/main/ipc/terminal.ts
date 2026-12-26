@@ -19,6 +19,10 @@ const approvals = new ApprovalTokenStore()
 const activeProcesses = new Map<string, ChildProcess>()
 const DEFAULT_TIMEOUT_MS = 60_000
 
+export function getSharedApprovalStore(): ApprovalTokenStore {
+  return approvals
+}
+
 function requireActiveRoot(): string {
   const root = getActiveWorkspaceRoot()
   if (!root) {

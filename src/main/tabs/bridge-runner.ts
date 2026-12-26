@@ -1,16 +1,16 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { detectRateLimitSignal, type SiteAdapter } from '@core/adapter-loader'
-import {
-  applyPatchHunks,
-  buildElixirPromptInstructions,
-  parseElixirBlocks,
-  type ParsedBlockCommand
-} from '@core/block-parser'
 import { buildExtractResponseScript, buildInjectPromptScript } from '@core/dom-scripts'
+import { buildInitPrompt } from '@core/init-prompt'
+import {
+  formatMcpResults,
+  isProtocolTemplateCall,
+  parseMcpToolCalls,
+  type McpResultEnvelope
+} from '@core/tool-protocol'
 import {
   readTextPreserveEol,
-  searchInWorkspace,
   sliceContentByLineRanges
 } from '@core/workspace-jail'
 import type {
@@ -18,11 +18,17 @@ import type {
   BridgeCaptureResultDto,
   BridgeSendInputDto,
   BridgeSendResultDto,
-  BridgeTarget
+  BridgeTarget,
+  PendingAiCommandDto
 } from '@shared/ipc'
 import { getSharedMemoryStore } from '../ipc/memory'
-import { getSharedStagingQueue } from '../ipc/staging'
+import { getSharedCheckpointStore, getSharedStagingQueue } from '../ipc/staging'
 import { getActiveWorkspaceRoot } from '../ipc/workspace'
+import {
+  getEditExecutionMode,
+  getSharedToolRegistry,
+  runSafeWorkspaceCommand
+} from '../tool-runtime'
 import { evalInCdpTarget } from './cdp-bridge'
 import type { TabManager } from './tab-manager'
 
@@ -57,25 +63,6 @@ function languageHintFromPath(relPath: string): string {
   return map[ext] ?? ''
 }
 
-function isInstructionExampleCommand(cmd: ParsedBlockCommand): boolean {
-  if (cmd.type === 'read') {
-    return cmd.paths.length > 0 && cmd.paths.every((p) => p === 'src/path/to/file.ts')
-  }
-  if (cmd.type === 'search') {
-    return cmd.query === 'symbolName' && (cmd.include === '*.ts' || !cmd.include)
-  }
-  if (cmd.type === 'patch') {
-    return (
-      cmd.relPath === 'src/path/to/file.ts' &&
-      cmd.hunks.some((h) => h.search.trim() === 'exact existing lines')
-    )
-  }
-  return (
-    cmd.relPath === 'src/path/to/file.ts' &&
-    cmd.content.trim() === 'full file content (omit for kind: delete)'
-  )
-}
-
 function shouldAutoNavigateToAdapterUrl(currentHref: string | undefined, adapterUrl: string): boolean {
   if (!currentHref) return false
   try {
@@ -88,13 +75,6 @@ function shouldAutoNavigateToAdapterUrl(currentHref: string | undefined, adapter
   } catch {
     return false
   }
-}
-
-function commandFingerprint(cmd: ParsedBlockCommand): string {
-  if (cmd.type === 'read') return `read:${cmd.paths.join(',')}`
-  if (cmd.type === 'search') return `search:${cmd.query}:${cmd.include ?? ''}`
-  if (cmd.type === 'write') return `write:${cmd.relPath}:${cmd.kind}:${cmd.content.length}`
-  return `patch:${cmd.relPath}:${cmd.hunks.length}:${cmd.hunks[0]?.search.slice(0, 40) ?? ''}`
 }
 
 export class BridgeRunner {
@@ -126,8 +106,19 @@ export class BridgeRunner {
     const { adapter } = await this.resolveTarget(input.target)
     const parts: string[] = []
 
-    if (input.includeInstructions) {
-      parts.push(buildElixirPromptInstructions())
+    if (input.includeInit || input.includeInstructions) {
+      const registry = getSharedToolRegistry()
+      const initPrompt = await buildInitPrompt({
+        rootDir: getActiveWorkspaceRoot(),
+        tools: registry.listDescriptors({
+          attachFile: false,
+          executeCommand: true,
+          runInTerminal: false,
+          terminalSession: false
+        }),
+        editMode: getEditExecutionMode()
+      })
+      parts.push(initPrompt)
     }
 
     const rawItems: Array<{ relPath: string; lineRange?: string }> =
@@ -176,7 +167,7 @@ export class BridgeRunner {
           }
         }
         if (fileSections.length > 0) {
-          const rootHeader = `Workspace root: \`${path.basename(root)}\` (this is the jailed root — even if imports contain \`../\`, every path below is already the exact full path for \`path:\` and \`elixir-read\`. Do NOT run \`elixir-search\` just to verify a path already listed below.${hasSliced ? ' Do NOT copy `43: ` line-number prefixes into `SEARCH`/`REPLACE`.' : ''})`
+          const rootHeader = `Workspace root: \`${path.basename(root)}\` (this is the jailed root — paths below are exact workspace-relative paths for \`read_file\` and \`edit_file\`. Do NOT run \`search_files\` just to verify a path already listed below.${hasSliced ? ' Do NOT copy `43: ` line-number prefixes into `edit_file` or `write_file`.' : ''})`
           parts.push(`Workspace context:\n${rootHeader}\n\n${fileSections.join('\n\n')}`)
         }
       }
@@ -285,155 +276,78 @@ export class BridgeRunner {
     rawText: string,
     sourceLabel = 'clipboard'
   ): Promise<BridgeCaptureResultDto> {
-    const parsed = parseElixirBlocks(rawText)
+    const parsed = parseMcpToolCalls(rawText)
     const errors = [...parsed.errors]
+    const calls = parsed.calls.filter((call) => !isProtocolTemplateCall(call))
     const stagedPaths: string[] = []
-    const readPaths: string[] = []
-    const followUpSections: string[] = []
+    const appliedPaths: string[] = []
+    const pendingCommands: PendingAiCommandDto[] = []
+    const results: McpResultEnvelope[] = []
     let readCount = 0
     let searchCount = 0
 
-    // Deduplicate identical commands when both DOM <pre> reconstruction and pageText matched.
-    const seen = new Set<string>()
-    const commands: ParsedBlockCommand[] = []
-    for (const cmd of parsed.commands) {
-      // Defense-in-depth: never execute example blocks leaked from our own prompt instructions.
-      if (isInstructionExampleCommand(cmd)) continue
-      const fp = commandFingerprint(cmd)
-      if (seen.has(fp)) continue
-      seen.add(fp)
-      commands.push(cmd)
-    }
-
     const root = getActiveWorkspaceRoot()
-    if (commands.length > 0 && !root) {
-      errors.push('Open a workspace folder before executing read/search or staging edits.')
+    if (calls.length > 0 && !root) {
+      errors.push('Open a workspace folder before executing tools or staging edits.')
       return {
         isGenerating: false,
         limitWarning: null,
         stagedPaths,
+        appliedPaths,
         readCount,
         searchCount,
         followUpMarkdown: '',
+        pendingCommands,
         errors
       }
     }
 
+    const registry = getSharedToolRegistry()
     const staging = getSharedStagingQueue()
+    const checkpoints = getSharedCheckpointStore()
+    const memory = getSharedMemoryStore()
+    const editMode = getEditExecutionMode()
 
-    for (const cmd of commands) {
+    for (const call of calls) {
       if (!root) break
+      let needsApproval = false
 
-      if (cmd.type === 'read') {
-        for (const rel of cmd.paths.slice(0, 20)) {
-          try {
-            const file = await readTextPreserveEol(root, rel)
-            if (file.sensitive) {
-              followUpSections.push(`### \`${rel}\`\n_Blocked: sensitive file._`)
-            } else {
-              followUpSections.push(`### \`${file.relPath}\`\n\`\`\n${file.content}\n\`\``)
-              readPaths.push(file.relPath)
-              readCount += 1
+      const res = await registry.executeCall(call, {
+        rootDir: root,
+        source: sourceLabel,
+        editMode,
+        staging,
+        checkpoints,
+        memory,
+        onStagedPaths: (paths) => stagedPaths.push(...paths),
+        onAppliedPaths: (paths) => appliedPaths.push(...paths),
+        executeCommand: async (args) => {
+          return runSafeWorkspaceCommand(root, args, {
+            onNeedsApproval: (assessment, cwd) => {
+              needsApproval = true
+              pendingCommands.push({
+                callName: call.name,
+                command: assessment.command,
+                purpose: call.purpose,
+                path: args.path,
+                assessment,
+                cwd
+              })
             }
-          } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : 'Read failed'
-            followUpSections.push(`### \`${rel}\`\n_Error: ${msg}_`)
-          }
+          })
         }
+      })
+
+      if (needsApproval && res.status === 'error') {
         continue
       }
 
-      if (cmd.type === 'search') {
-        try {
-          const res = await searchInWorkspace(root, cmd.query, { include: cmd.include })
-          searchCount += 1
-          if (res.matches.length === 0) {
-            followUpSections.push(`### Search: \`${cmd.query}\`\n_No matches found._`)
-          } else {
-            const lines = res.matches.map((m) => `- \`${m.relPath}:${m.line}\`: ${m.text}`)
-            followUpSections.push(
-              `### Search: \`${cmd.query}\` (${res.matches.length} match${res.matches.length === 1 ? '' : 'es'})\n${lines.join('\n')}`
-            )
-          }
-        } catch (err: unknown) {
-          errors.push(err instanceof Error ? err.message : 'Search failed')
-        }
-        continue
-      }
-
-      if (cmd.type === 'write') {
-        try {
-          const staged = await staging.stage(root, {
-            relPath: cmd.relPath,
-            kind: cmd.kind,
-            proposedContent: cmd.content,
-            source: sourceLabel,
-            summary: cmd.summary
-          })
-          stagedPaths.push(staged.relPath)
-        } catch (err: unknown) {
-          errors.push(
-            `${cmd.relPath}: ${err instanceof Error ? err.message : 'Failed to stage write'}`
-          )
-        }
-        continue
-      }
-
-      if (cmd.type === 'patch') {
-        try {
-          const existing = await readTextPreserveEol(root, cmd.relPath)
-          const patched = applyPatchHunks(existing.content, cmd.hunks)
-          if (!patched.ok) {
-            errors.push(`${cmd.relPath}: ${patched.error}`)
-            continue
-          }
-          const staged = await staging.stage(root, {
-            relPath: cmd.relPath,
-            kind: 'modify',
-            proposedContent: patched.content,
-            source: sourceLabel,
-            summary: cmd.summary
-          })
-          stagedPaths.push(staged.relPath)
-        } catch (err: unknown) {
-          errors.push(
-            `${cmd.relPath}: ${err instanceof Error ? err.message : 'Failed to stage patch'}`
-          )
-        }
-      }
-    }
-
-    if (root && (readPaths.length > 0 || stagedPaths.length > 0 || searchCount > 0)) {
-      const mem = getSharedMemoryStore()
-      if (readPaths.length > 0) {
-        await mem.recordFiles(root, 'recent', readPaths, sourceLabel).catch(() => {})
-        await mem
-          .appendEvent(root, {
-            kind: 'read',
-            summary: `Read ${readPaths.length} file(s): ${readPaths.slice(0, 4).join(', ')}`,
-            files: readPaths,
-            source: sourceLabel
-          })
-          .catch(() => {})
-      }
-      if (searchCount > 0) {
-        await mem
-          .appendEvent(root, {
-            kind: 'search',
-            summary: `Executed ${searchCount} workspace search(es)`,
-            source: sourceLabel
-          })
-          .catch(() => {})
-      }
-      if (stagedPaths.length > 0) {
-        await mem
-          .appendEvent(root, {
-            kind: 'stage',
-            summary: `Staged ${stagedPaths.length} edit(s): ${stagedPaths.join(', ')}`,
-            files: stagedPaths,
-            source: sourceLabel
-          })
-          .catch(() => {})
+      results.push(res)
+      if (res.status === 'success') {
+        if (call.name === 'read_file') readCount += 1
+        if (call.name === 'search_files' || call.name === 'search_code') searchCount += 1
+      } else if (res.error) {
+        errors.push(`${call.name}: ${res.error}`)
       }
     }
 
@@ -441,9 +355,11 @@ export class BridgeRunner {
       isGenerating: false,
       limitWarning: null,
       stagedPaths,
+      appliedPaths,
       readCount,
       searchCount,
-      followUpMarkdown: followUpSections.join('\n\n'),
+      followUpMarkdown: results.length > 0 ? formatMcpResults(results) : '',
+      pendingCommands,
       errors
     }
   }

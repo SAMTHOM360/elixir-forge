@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import { spawn } from 'node:child_process'
 import {
   detectDefaultShell,
@@ -5,8 +6,13 @@ import {
   truncateCommandOutput,
   type CommandAssessment
 } from '@core/command-guard'
+import { formatMcpResults } from '@core/tool-protocol'
 import { ToolRegistry, type EditExecutionMode } from '@core/tool-registry'
 import { assertInsideJail } from '@core/workspace-jail'
+import { IPC_CHANNELS, type EditExecutionModeDto } from '@shared/ipc'
+import { getSharedMemoryStore } from './ipc/memory'
+import { getSharedApprovalStore } from './ipc/terminal'
+import { getActiveWorkspaceRoot } from './ipc/workspace'
 
 const sharedRegistry = new ToolRegistry()
 let editExecutionMode: EditExecutionMode = 'stage'
@@ -113,4 +119,81 @@ export async function runSafeWorkspaceCommand(
     child.on('error', (err) => finish(null, err.message))
     child.on('close', (code) => finish(code))
   })
+}
+
+export function registerToolIpcHandlers(): void {
+  ipcMain.handle(IPC_CHANNELS.TOOLS_GET_EDIT_MODE, (): EditExecutionModeDto => {
+    return getEditExecutionMode()
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.TOOLS_SET_EDIT_MODE,
+    (_event, mode: EditExecutionModeDto): EditExecutionModeDto => {
+      return setEditExecutionMode(mode)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.TOOLS_APPROVE_EXECUTE,
+    async (
+      _event,
+      input: { command: string; path?: string; approvalToken: string }
+    ): Promise<{ ok: boolean; resultMarkdown: string; error?: string }> => {
+      const rootDir = getActiveWorkspaceRoot()
+      if (!rootDir) {
+        const error = 'Open a workspace folder before executing AI commands.'
+        return {
+          ok: false,
+          resultMarkdown: formatMcpResults([
+            { mcp_action: 'result', name: 'execute_command', status: 'error', error }
+          ]),
+          error
+        }
+      }
+
+      const command = String(input?.command ?? '').trim()
+      const token = String(input?.approvalToken ?? '').trim()
+      const valid = token ? getSharedApprovalStore().consume(token, command, rootDir) : false
+      if (!valid) {
+        const error = 'Approval token is invalid, expired, or does not match this command.'
+        return {
+          ok: false,
+          resultMarkdown: formatMcpResults([
+            { mcp_action: 'result', name: 'execute_command', status: 'error', error }
+          ]),
+          error
+        }
+      }
+
+      try {
+        const output = await runSafeWorkspaceCommand(
+          rootDir,
+          { command, path: input?.path },
+          { approvedTokenValid: true }
+        )
+        await getSharedMemoryStore()
+          .appendEvent(rootDir, {
+            kind: 'note',
+            summary: `Approved AI execute_command: ${command.slice(0, 100)}`,
+            source: 'CommandApproval'
+          })
+          .catch(() => {})
+        return {
+          ok: true,
+          resultMarkdown: formatMcpResults([
+            { mcp_action: 'result', name: 'execute_command', status: 'success', output }
+          ])
+        }
+      } catch (err: unknown) {
+        const error = err instanceof Error ? err.message : 'Command execution failed'
+        return {
+          ok: false,
+          resultMarkdown: formatMcpResults([
+            { mcp_action: 'result', name: 'execute_command', status: 'error', error }
+          ]),
+          error
+        }
+      }
+    }
+  )
 }

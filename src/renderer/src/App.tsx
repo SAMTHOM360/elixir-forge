@@ -17,6 +17,7 @@ import type {
   CheckpointSummaryDto,
   CommandAssessmentDto,
   CreateCustomAdapterInputDto,
+  EditExecutionModeDto,
   MemorySnapshotDto,
   PendingEditDto,
   SiteAdapterDto,
@@ -90,9 +91,12 @@ export default function App() {
   const [handoffModalOpen, setHandoffModalOpen] = useState<boolean>(false)
   const [providersModalOpen, setProvidersModalOpen] = useState<boolean>(false)
   const [readyApiCount, setReadyApiCount] = useState<number>(0)
+  const [toolEditMode, setToolEditMode] = useState<EditExecutionModeDto>('stage')
   const [pendingApproval, setPendingApproval] = useState<{
     assessment: CommandAssessmentDto
     cwd: string
+    fromAi?: boolean
+    path?: string
   } | null>(null)
   const [approvalBusy, setApprovalBusy] = useState<boolean>(false)
   const [lastTermResult, setLastTermResult] = useState<TerminalRunResultDto | null>(null)
@@ -122,6 +126,13 @@ export default function App() {
       .getAppInfo()
       .then((info) => {
         if (mounted) setAppInfo(info)
+      })
+      .catch(() => {})
+
+    window.elixir
+      .getToolEditMode()
+      .then((mode) => {
+        if (mounted) setToolEditMode(mode)
       })
       .catch(() => {})
 
@@ -524,12 +535,41 @@ export default function App() {
     return null
   }, [activeTabId, cdpTarget])
 
+  const handleToggleEditMode = useCallback(
+    async (mode: EditExecutionModeDto) => {
+      try {
+        const next = await window.elixir.setToolEditMode(mode)
+        setToolEditMode(next)
+        showNotice(
+          next === 'auto-apply-checkpoint'
+            ? 'AI Edit Mode: Auto-Apply with Checkpoint snapshot'
+            : 'AI Edit Mode: Review in Staging Diff'
+        )
+      } catch (err: unknown) {
+        showNotice(err instanceof Error ? err.message : 'Failed to update edit mode.')
+      }
+    },
+    [showNotice]
+  )
+
   const applyBridgeCaptureResult = useCallback(
     async (res: BridgeCaptureResultDto) => {
       setLimitWarning(res.limitWarning)
       setFollowUpMarkdown(res.followUpMarkdown)
       setBridgeErrors(res.errors)
-      if (res.stagedPaths.length > 0) {
+      if (res.pendingCommands && res.pendingCommands.length > 0) {
+        const first = res.pendingCommands[0]
+        setPendingApproval({
+          assessment: first.assessment,
+          cwd: first.cwd,
+          fromAi: true,
+          path: first.path
+        })
+      }
+      if (res.appliedPaths && res.appliedPaths.length > 0) {
+        await refreshStagingAndCheckpoints()
+        showNotice(`Auto-applied ${res.appliedPaths.length} edit(s) with checkpoint snapshot`)
+      } else if (res.stagedPaths.length > 0) {
         await refreshStagingAndCheckpoints()
         showNotice(`Staged ${res.stagedPaths.length} edit(s) into Staging Diff`)
       } else if (res.readCount > 0 || res.searchCount > 0) {
@@ -537,11 +577,11 @@ export default function App() {
         showNotice(`Executed ${res.readCount} read(s), ${res.searchCount} search(es)`)
       } else if (res.limitWarning) {
         await refreshMemory()
-      } else if (res.errors.length === 0) {
+      } else if (res.errors.length === 0 && (!res.pendingCommands || res.pendingCommands.length === 0)) {
         showNotice(
           res.isGenerating
             ? 'AI still generating — try Capture again in a moment'
-            : 'No elixir-* blocks found in current response'
+            : 'No tool actions or edits found in current response'
         )
       }
     },
@@ -827,7 +867,10 @@ export default function App() {
             error: res.errors.length > 0 ? res.errors.join(' | ') : undefined
           }
         ])
-        if (res.stagedPaths.length > 0) {
+        if (res.appliedPaths && res.appliedPaths.length > 0) {
+          await refreshStagingAndCheckpoints()
+          showNotice(`API Agent auto-applied ${res.appliedPaths.length} edit(s) with checkpoint`)
+        } else if (res.stagedPaths.length > 0) {
           await refreshStagingAndCheckpoints()
           showNotice(`API staged ${res.stagedPaths.length} edit(s) into Staging Diff`)
         } else if (res.readCount > 0 || res.searchCount > 0) {
@@ -1172,6 +1215,8 @@ export default function App() {
           activeEditId={activeEditId}
           busy={stagingBusy}
           error={stagingError}
+          editMode={toolEditMode}
+          onToggleEditMode={handleToggleEditMode}
           onSelectEdit={(id) => setActiveEditId(id)}
           onAccept={(id) => void handleAcceptIds([id])}
           onAcceptAll={() => void handleAcceptIds(pendingEdits.map((e) => e.id))}
@@ -1264,7 +1309,7 @@ export default function App() {
         <CommandApprovalModal
           assessment={pendingApproval.assessment}
           cwd={pendingApproval.cwd}
-          sourceLabel="Terminal"
+          sourceLabel={pendingApproval.fromAi ? 'AI Tool (execute_command)' : 'Terminal'}
           busy={approvalBusy}
           onCancel={() => setPendingApproval(null)}
           onApproveOnce={() => {
@@ -1274,13 +1319,28 @@ export default function App() {
                 const { token } = await window.elixir.approveCommandOnce(
                   pendingApproval.assessment.command
                 )
-                const res = await window.elixir.runTerminalCommand({
-                  runId: `term-apr-${Date.now()}`,
-                  command: pendingApproval.assessment.command,
-                  approvalToken: token
-                })
-                setLastTermResult(res)
-                setPendingApproval(null)
+                if (pendingApproval.fromAi) {
+                  const res = await window.elixir.approveAndExecuteAiCommand({
+                    command: pendingApproval.assessment.command,
+                    path: pendingApproval.path,
+                    approvalToken: token
+                  })
+                  if (res.ok) {
+                    setFollowUpMarkdown(res.resultMarkdown)
+                    showNotice('AI command executed — result ready in follow-up composer')
+                  } else {
+                    showNotice(res.error || 'AI command execution failed.')
+                  }
+                  setPendingApproval(null)
+                } else {
+                  const res = await window.elixir.runTerminalCommand({
+                    runId: `term-apr-${Date.now()}`,
+                    command: pendingApproval.assessment.command,
+                    approvalToken: token
+                  })
+                  setLastTermResult(res)
+                  setPendingApproval(null)
+                }
               } catch (err: unknown) {
                 showNotice(err instanceof Error ? err.message : 'Approval failed.')
                 setPendingApproval(null)

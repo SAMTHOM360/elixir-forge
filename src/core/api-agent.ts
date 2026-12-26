@@ -1,14 +1,21 @@
 import path from 'node:path'
 import type { ApiRouter, ChatMessage, CompletionAttempt, ProviderConfig } from './api-router'
-import {
-  applyPatchHunks,
-  buildElixirPromptInstructions,
-  parseElixirBlocks,
-  type ParsedBlockCommand
-} from './block-parser'
+import type { CheckpointStore } from './checkpoints'
+import { buildInitPrompt } from './init-prompt'
 import type { MemoryStore } from './memory-store'
 import type { StagingQueue } from './staging-queue'
-import { readTextPreserveEol, searchInWorkspace, sliceContentByLineRanges } from './workspace-jail'
+import {
+  formatMcpResults,
+  isProtocolTemplateCall,
+  parseMcpToolCalls,
+  type McpResultEnvelope
+} from './tool-protocol'
+import {
+  ToolRegistry,
+  type EditExecutionMode,
+  type ToolExecutionContext
+} from './tool-registry'
+import { readTextPreserveEol, sliceContentByLineRanges } from './workspace-jail'
 
 export interface ApiAgentContextItem {
   relPath: string
@@ -33,8 +40,12 @@ export interface RunApiAgentInput {
   preferredProviderId?: string
   maxSteps?: number
   signal?: AbortSignal
+  registry?: ToolRegistry
   staging?: StagingQueue
+  checkpoints?: CheckpointStore
   memory?: MemoryStore
+  editMode?: EditExecutionMode
+  executeCommand?: ToolExecutionContext['executeCommand']
   onEvent?: (event: ApiAgentStreamEvent) => void
 }
 
@@ -46,6 +57,7 @@ export interface RunApiAgentResult {
   finalContent: string
   newMessages: ChatMessage[]
   stagedPaths: string[]
+  appliedPaths?: string[]
   readCount: number
   searchCount: number
   steps: number
@@ -76,25 +88,6 @@ function languageHintFromPath(relPath: string): string {
     ps1: 'powershell'
   }
   return map[ext] ?? ''
-}
-
-function isInstructionExampleCommand(cmd: ParsedBlockCommand): boolean {
-  if (cmd.type === 'read') {
-    return cmd.paths.length > 0 && cmd.paths.every((p) => p === 'src/path/to/file.ts')
-  }
-  if (cmd.type === 'search') {
-    return cmd.query === 'symbolName' && (cmd.include === '*.ts' || !cmd.include)
-  }
-  if (cmd.type === 'patch') {
-    return (
-      cmd.relPath === 'src/path/to/file.ts' &&
-      cmd.hunks.some((h) => h.search.trim() === 'exact existing lines')
-    )
-  }
-  return (
-    cmd.relPath === 'src/path/to/file.ts' &&
-    cmd.content.trim() === 'full file content (omit for kind: delete)'
-  )
 }
 
 async function buildContextPromptPart(
@@ -137,19 +130,32 @@ async function buildContextPromptPart(
   }
 
   if (fileSections.length === 0) return ''
-  const rootHeader = `Workspace root: \`${path.basename(rootDir)}\` (this is the jailed root — paths below are exact workspace-relative paths.${hasSliced ? ' Do NOT copy `43: ` line-number prefixes into `SEARCH`/`REPLACE`.' : ''})`
+  const rootHeader = `Workspace root: \`${path.basename(rootDir)}\` (this is the jailed root — paths below are exact workspace-relative paths.${hasSliced ? ' Do NOT copy `43: ` line-number prefixes into `edit_file` or `write_file`.' : ''})`
   return `Workspace context:\n${rootHeader}\n\n${fileSections.join('\n\n')}`
 }
 
 export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAgentResult> {
   const maxSteps = Math.max(1, Math.min(input.maxSteps ?? 4, 6))
+  const registry = input.registry ?? new ToolRegistry()
+  const editMode: EditExecutionMode = input.editMode ?? 'stage'
+
+  const initPrompt = await buildInitPrompt({
+    rootDir: input.rootDir,
+    tools: registry.listDescriptors({
+      attachFile: false,
+      executeCommand: Boolean(input.executeCommand),
+      runInTerminal: false,
+      terminalSession: false
+    }),
+    editMode
+  })
+
   const systemParts: string[] = [
     'You are ElixirForge API Agent operating inside a strictly jailed project workspace.',
-    buildElixirPromptInstructions()
+    initPrompt
   ]
 
   if (input.rootDir) {
-    systemParts.push(`Active workspace root folder: ${path.basename(input.rootDir)}`)
     if (input.includeMemory && input.memory) {
       try {
         const state = await input.memory.loadState(input.rootDir)
@@ -168,7 +174,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
       }
     }
   } else {
-    systemParts.push('Note: No workspace folder is currently open; read/search/stage tools are unavailable.')
+    systemParts.push('Note: No workspace folder is currently open; workspace tools are unavailable.')
   }
 
   const userParts: string[] = []
@@ -186,6 +192,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
       finalContent: '',
       newMessages: [],
       stagedPaths: [],
+      appliedPaths: [],
       readCount: 0,
       searchCount: 0,
       steps: 0,
@@ -201,6 +208,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
   const newMessages: ChatMessage[] = [initialUserMsg]
 
   const totalStaged: string[] = []
+  const totalApplied: string[] = []
   const allErrors: string[] = []
   const allAttempts: CompletionAttempt[] = []
   let totalReads = 0
@@ -221,6 +229,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
         finalContent,
         newMessages,
         stagedPaths: totalStaged,
+        appliedPaths: totalApplied,
         readCount: totalReads,
         searchCount: totalSearches,
         steps,
@@ -259,6 +268,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
         finalContent,
         newMessages,
         stagedPaths: totalStaged,
+        appliedPaths: totalApplied,
         readCount: totalReads,
         searchCount: totalSearches,
         steps,
@@ -277,149 +287,81 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
     messages.push(assistantMsg)
     newMessages.push(assistantMsg)
 
-    const parsed = parseElixirBlocks(res.content)
+    const parsed = parseMcpToolCalls(res.content)
     allErrors.push(...parsed.errors)
-    const commands = parsed.commands.filter((c) => !isInstructionExampleCommand(c))
+    const calls = parsed.calls.filter((c) => !isProtocolTemplateCall(c))
 
-    if (commands.length === 0 || !input.rootDir) {
-      if (commands.length > 0 && !input.rootDir) {
-        allErrors.push('Open a workspace folder before executing read/search or staging edits.')
+    if (calls.length === 0 || !input.rootDir) {
+      if (calls.length > 0 && !input.rootDir) {
+        allErrors.push('Open a workspace folder before executing tools or staging edits.')
       }
       break
     }
 
-    const followUpSections: string[] = []
+    const results: McpResultEnvelope[] = []
     const stepStaged: string[] = []
-    const stepReadPaths: string[] = []
+    const stepApplied: string[] = []
     let stepReads = 0
     let stepSearches = 0
+    let stepCommands = 0
     const sourceLabel = `API: ${res.providerName || res.model || 'router'}`
 
-    for (const cmd of commands) {
-      if (cmd.type === 'read') {
-        for (const rel of cmd.paths.slice(0, 20)) {
-          try {
-            const file = await readTextPreserveEol(input.rootDir, rel)
-            if (file.sensitive) {
-              followUpSections.push(`### \`${rel}\`\n_Blocked: sensitive file._`)
-            } else {
-              followUpSections.push(`### \`${file.relPath}\`\n\`\`\n${file.content}\n\`\``)
-              stepReads += 1
-              totalReads += 1
-              stepReadPaths.push(file.relPath)
-            }
-          } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : 'Read failed'
-            followUpSections.push(`### \`${rel}\`\n_Error: ${msg}_`)
-          }
-        }
-        continue
-      }
+    for (const call of calls) {
+      const toolRes = await registry.executeCall(call, {
+        rootDir: input.rootDir,
+        source: sourceLabel,
+        editMode,
+        staging: input.staging,
+        checkpoints: input.checkpoints,
+        memory: input.memory,
+        onStagedPaths: (paths) => {
+          stepStaged.push(...paths)
+          totalStaged.push(...paths)
+        },
+        onAppliedPaths: (paths) => {
+          stepApplied.push(...paths)
+          totalApplied.push(...paths)
+        },
+        executeCommand: input.executeCommand
+      })
 
-      if (cmd.type === 'search') {
-        try {
-          const found = await searchInWorkspace(input.rootDir, cmd.query, { include: cmd.include })
+      results.push(toolRes)
+      if (toolRes.status === 'success') {
+        if (call.name === 'read_file') {
+          stepReads += 1
+          totalReads += 1
+        } else if (call.name === 'search_files' || call.name === 'search_code') {
           stepSearches += 1
           totalSearches += 1
-          if (found.matches.length === 0) {
-            followUpSections.push(`### Search: \`${cmd.query}\`\n_No matches found._`)
-          } else {
-            const lines = found.matches.map((m) => `- \`${m.relPath}:${m.line}\`: ${m.text}`)
-            followUpSections.push(
-              `### Search: \`${cmd.query}\` (${found.matches.length} match${found.matches.length === 1 ? '' : 'es'})\n${lines.join('\n')}`
-            )
-          }
-        } catch (err: unknown) {
-          allErrors.push(err instanceof Error ? err.message : 'Search failed')
+        } else if (call.name === 'execute_command') {
+          stepCommands += 1
         }
-        continue
-      }
-
-      if (cmd.type === 'write') {
-        if (!input.staging) continue
-        try {
-          const staged = await input.staging.stage(input.rootDir, {
-            relPath: cmd.relPath,
-            kind: cmd.kind,
-            proposedContent: cmd.content,
-            source: sourceLabel,
-            summary: cmd.summary
-          })
-          stepStaged.push(staged.relPath)
-          totalStaged.push(staged.relPath)
-        } catch (err: unknown) {
-          allErrors.push(`${cmd.relPath}: ${err instanceof Error ? err.message : 'Failed to stage write'}`)
-        }
-        continue
-      }
-
-      if (cmd.type === 'patch') {
-        if (!input.staging) continue
-        try {
-          const existing = await readTextPreserveEol(input.rootDir, cmd.relPath)
-          const patched = applyPatchHunks(existing.content, cmd.hunks)
-          if (!patched.ok) {
-            allErrors.push(`${cmd.relPath}: ${patched.error}`)
-            continue
-          }
-          const staged = await input.staging.stage(input.rootDir, {
-            relPath: cmd.relPath,
-            kind: 'modify',
-            proposedContent: patched.content,
-            source: sourceLabel,
-            summary: cmd.summary
-          })
-          stepStaged.push(staged.relPath)
-          totalStaged.push(staged.relPath)
-        } catch (err: unknown) {
-          allErrors.push(`${cmd.relPath}: ${err instanceof Error ? err.message : 'Failed to stage patch'}`)
-        }
+      } else if (toolRes.error) {
+        allErrors.push(`${call.name}: ${toolRes.error}`)
       }
     }
 
-    if (input.memory && input.rootDir) {
-      if (stepReadPaths.length > 0) {
-        await input.memory
-          .recordFiles(input.rootDir, 'recent', stepReadPaths, sourceLabel)
-          .catch(() => {})
-      }
-      if (stepReads > 0 || stepSearches > 0) {
-        await input.memory
-          .appendEvent(input.rootDir, {
-            kind: stepReads > 0 ? 'read' : 'search',
-            summary: `${sourceLabel}: ${stepReads} read(s), ${stepSearches} search(es)`,
-            files: stepReadPaths,
-            source: sourceLabel
-          })
-          .catch(() => {})
-      }
-      if (stepStaged.length > 0) {
-        await input.memory
-          .appendEvent(input.rootDir, {
-            kind: 'stage',
-            summary: `Staged ${stepStaged.length} edit(s) from ${sourceLabel}`,
-            files: stepStaged,
-            source: sourceLabel
-          })
-          .catch(() => {})
-      }
-    }
-
-    if (stepReads > 0 || stepSearches > 0) {
+    if (stepReads > 0 || stepSearches > 0 || stepCommands > 0) {
+      const partsSummary: string[] = []
+      if (stepReads > 0) partsSummary.push(`${stepReads} read(s)`)
+      if (stepSearches > 0) partsSummary.push(`${stepSearches} search(es)`)
+      if (stepCommands > 0) partsSummary.push(`${stepCommands} command(s)`)
       input.onEvent?.({
         type: 'tool',
         step,
-        summary: `Executed ${stepReads} read(s), ${stepSearches} search(es)`
+        summary: `Executed ${partsSummary.join(', ')}`
       })
     }
     if (stepStaged.length > 0) {
       input.onEvent?.({ type: 'staged', step, paths: stepStaged })
+    } else if (stepApplied.length > 0) {
+      input.onEvent?.({ type: 'staged', step, paths: stepApplied })
     }
 
-    if (followUpSections.length > 0 && stepStaged.length === 0 && step < maxSteps) {
+    if (results.length > 0 && stepStaged.length === 0 && stepApplied.length === 0 && step < maxSteps) {
       const followUpMsg: ChatMessage = {
         role: 'user',
-        content: `Here are the requested workspace results:\n\n${followUpSections.join('\n\n')}`
+        content: formatMcpResults(results)
       }
       messages.push(followUpMsg)
       newMessages.push(followUpMsg)
@@ -437,6 +379,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
     finalContent,
     newMessages,
     stagedPaths: totalStaged,
+    appliedPaths: totalApplied,
     readCount: totalReads,
     searchCount: totalSearches,
     steps,

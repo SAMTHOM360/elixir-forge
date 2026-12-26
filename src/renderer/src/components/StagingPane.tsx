@@ -9,7 +9,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import type { CheckpointSummaryDto, PendingEditDto } from '@shared/ipc'
+import type { CheckpointSummaryDto, EditExecutionModeDto, PendingEditDto } from '@shared/ipc'
 
 interface StagingPaneProps {
   hasWorkspace: boolean
@@ -18,6 +18,8 @@ interface StagingPaneProps {
   activeEditId: string | null
   busy: boolean
   error: string | null
+  editMode: EditExecutionModeDto
+  onToggleEditMode: (mode: EditExecutionModeDto) => void
   onSelectEdit: (id: string) => void
   onAccept: (id: string) => void
   onAcceptAll: () => void
@@ -40,6 +42,8 @@ export default function StagingPane({
   activeEditId,
   busy,
   error,
+  editMode,
+  onToggleEditMode,
   onSelectEdit,
   onAccept,
   onAcceptAll,
@@ -83,6 +87,39 @@ export default function StagingPane({
         </div>
       </div>
 
+      {/* Edit Mode Toggle */}
+      <div className="flex items-center justify-between border-b border-forge-border bg-forge-bg/40 px-3 py-1.5 text-[10px]">
+        <span className="text-slate-400">AI Edits:</span>
+        <div className="inline-flex rounded border border-forge-border bg-forge-elevated p-0.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onToggleEditMode('stage')}
+            className={`rounded px-2 py-0.5 text-[10px] font-medium transition ${
+              editMode === 'stage'
+                ? 'bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400/30'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title="AI tool edits queue in Staging Diff for manual review before applying"
+          >
+            Review Diff
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onToggleEditMode('auto-apply-checkpoint')}
+            className={`rounded px-2 py-0.5 text-[10px] font-medium transition ${
+              editMode === 'auto-apply-checkpoint'
+                ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/30'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title="AI tool edits auto-apply immediately with an atomic Checkpoint snapshot for 1-click rollback"
+          >
+            Auto-Apply
+          </button>
+        </div>
+      </div>
+
       {error && (
         <div className="m-2 rounded-md border border-rose-500/30 bg-rose-500/10 p-2 text-[11px] text-rose-200 whitespace-pre-wrap">
           {error}
@@ -120,9 +157,13 @@ export default function StagingPane({
             <div className="mb-3 rounded-xl border border-dashed border-forge-border bg-forge-bg/60 p-3">
               <GitCompareArrows className="h-5 w-5 text-slate-500" />
             </div>
-            <p className="text-xs font-medium text-slate-300">Zero pending changes</p>
+            <p className="text-xs font-medium text-slate-300">
+              {editMode === 'auto-apply-checkpoint' ? 'Auto-Apply Active' : 'Zero pending changes'}
+            </p>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              AI-proposed edits queue here for side-by-side review before touching disk.
+              {editMode === 'auto-apply-checkpoint'
+                ? 'AI tool edits auto-apply immediately with an atomic Checkpoint snapshot saved below for 1-click rollback.'
+                : 'AI-proposed edits queue here for side-by-side review before touching disk.'}
             </p>
           </div>
         ) : (

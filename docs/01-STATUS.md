@@ -3,9 +3,9 @@
 - **Project Stage:** v2 Webcode Parity — ToolRegistry & JSON Protocol Foundation
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-26
-- **Last Working State:** v2.1 Tool Engine built & verified (`typecheck`, `npm test` 41/41, `build` exited 0). Added `tool-protocol.ts` (`mcp_action` JSON call/result parser), `unified-diff.ts` (exact replacements + unified diff @@ hunks), `tool-registry.ts` (all 9 built-in tools + dual `stage` vs `auto-apply-checkpoint` modes), and `init-prompt.ts` (webcode-grade init payload).
-- **Active Task:** Connect `BridgeRunner` and `ApiAgent` to `ToolRegistry` (v2.1 wiring), then build v2.2 (persistent terminal sessions + DataTransfer attachment overflow).
-- **Next Immediate Step:** Update `BridgeRunner.processTextIntoWorkspace()` and `ApiAgent` to execute tools via `ToolRegistry` and return structured `mcp_action` JSON results.
+- **Last Working State:** v2.1 Wiring Complete (`typecheck` PASS, `npm test` 42/42 PASS in 201ms, `build` clean). Unified `ToolRegistry` and `mcp_action` JSON protocol now power both `BridgeRunner` (Web Tabs/CDP) and `ApiAgent` (Free API Router) with dual edit modes (`stage` vs `auto-apply-checkpoint`), guarded AI command execution approval via `CommandApprovalModal`, and `StagingPane` editMode toggle.
+- **Active Task:** Build v2.2 (persistent terminal sessions + DataTransfer attachment overflow).
+- **Next Immediate Step:** Implement `run_in_terminal` & `terminal_session` (`src/main/terminal/sessions.ts`) and DataTransfer attachment overflow in `dom-scripts.ts`.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

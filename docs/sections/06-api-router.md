@@ -14,7 +14,7 @@ Bind free-tier API keys (Gemini API, OpenRouter, Groq, Cloudflare, GLM, or local
 - [x] Ordered fallback chain on `429` / quota / timeout / `5xx` errors (`ApiRouter.complete`)
 - [x] Native `OmniRoute` (`http://localhost:20128/v1`) + Gemini / OpenRouter / Groq / GLM / Custom presets
 - [x] Streaming chat panel sharing `03-staging-diff` & `05-memory-handoff` (`ApiChatPane.tsx` + `API Chat` tab + Handoff target)
-- [~] Tool-calling loop (`read`, `search`, `patch`/`write` -> Staging Diff done in `api-agent.ts`; guarded `run_command` connects in Section 07)
+- [x] Tool-calling loop (`mcp_action` JSON protocol with `ToolRegistry` in `api-agent.ts`: `read_file`, `search_files`, `search_code`, `edit_file`, `write_file`, guarded `execute_command` via `CommandGuard`, and dual `stage` vs `auto-apply-checkpoint` modes)
 - [x] Helper tasks: compress terminal errors (`compressErrorLog`), tighten Handoff Briefs (`compressHandoffBrief` + `Tighten (API)` in `HandoffModal`)
 - [x] Per-provider usage/quota counter (`requests`, `rateLimits`, `totalTokens`)
 

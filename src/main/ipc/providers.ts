@@ -22,8 +22,13 @@ import {
   type SaveProviderInputDto
 } from '@shared/ipc'
 import { getSharedMemoryStore } from './memory'
-import { getSharedStagingQueue } from './staging'
+import { getSharedCheckpointStore, getSharedStagingQueue } from './staging'
 import { getActiveWorkspaceRoot } from './workspace'
+import {
+  getEditExecutionMode,
+  getSharedToolRegistry,
+  runSafeWorkspaceCommand
+} from '../tool-runtime'
 
 interface StoredProviderRecord {
   id: string
@@ -295,10 +300,11 @@ export function registerProviderIpcHandlers(): void {
       activeAgentRuns.set(runId, controller)
       try {
         const configs = await getRuntimeProviderConfigs()
+        const rootDir = getActiveWorkspaceRoot()
         return await runApiAgentTurn({
           router,
           providers: configs,
-          rootDir: getActiveWorkspaceRoot(),
+          rootDir,
           history: Array.isArray(input?.history) ? input.history : [],
           userPrompt: input?.userPrompt ?? '',
           contextItems: input?.contextItems,
@@ -306,8 +312,12 @@ export function registerProviderIpcHandlers(): void {
           preferredProviderId: input?.preferredProviderId,
           maxSteps: input?.maxSteps,
           signal: controller.signal,
+          registry: getSharedToolRegistry(),
           staging: getSharedStagingQueue(),
+          checkpoints: getSharedCheckpointStore(),
           memory: getSharedMemoryStore(),
+          editMode: getEditExecutionMode(),
+          executeCommand: rootDir ? (args) => runSafeWorkspaceCommand(rootDir, args) : undefined,
           onEvent: (ev) => {
             if (!event.sender.isDestroyed()) {
               event.sender.send(IPC_CHANNELS.PROVIDERS_AGENT_EVENT, { ...ev, runId })

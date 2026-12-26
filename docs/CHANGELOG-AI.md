@@ -12,6 +12,17 @@
 
 ---
 
+### 2026-12-26 | Gemini (via webcode) | Section(s): 04, 06, v2 (v2.1 Unified Tool Engine Wiring Complete)
+- **Files:** `src/main/tool-runtime.ts`, `src/main/ipc/terminal.ts`, `src/main/index.ts`, `src/main/tabs/bridge-runner.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `src/shared/ipc.ts`, `src/renderer/src/App.tsx`, `src/renderer/src/components/StagingPane.tsx`, `tests/api-agent.test.ts`, `docs/*`
+- **Summary:**
+  - Registered `TOOLS_GET_EDIT_MODE`, `TOOLS_SET_EDIT_MODE`, and `TOOLS_APPROVE_EXECUTE` IPC channels with single-use approval token verification and safe command execution.
+  - Replaced legacy `elixir-*` block handling in `BridgeRunner` with `ToolRegistry` + `parseMcpToolCalls` + `buildInitPrompt` + `formatMcpResults`, returning structured `mcp_action` JSON results and queuing AI commands needing user approval.
+  - Converted `ApiAgent` to autonomous `mcp_action` JSON tool execution via `ToolRegistry` with dual execution modes (`stage` vs `auto-apply-checkpoint`), guarded command execution, and updated `tests/api-agent.test.ts` (42/42 tests pass across 23 suites).
+  - Added UI toggle in `StagingPane` for "Review Diff" vs "Auto-Apply (Checkpoint)" and wired `CommandApprovalModal` to approve & execute AI tool commands with immediate follow-up results.
+- **Cross-Deps Impacted:** `04-web-tab-bridge` and `06-api-router` now consume `v2.1-tool-engine` (`ToolRegistry`); `01-shell-ui` (`StagingPane`, `CommandApprovalModal`) controls edit mode and approval.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 42/42 in 201ms, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Build v2.2 (persistent terminal sessions + DataTransfer attachment overflow in `dom-scripts.ts`).
+
 ### 2026-12-26 | Gemini (via webcode) | Section(s): 04, 07, v2 (Webcode Parity v2.1 — Unified ToolRegistry & mcp_action JSON Engine)
 - **Files:** `src/core/tool-protocol.ts`, `src/core/unified-diff.ts`, `src/core/tool-registry.ts`, `src/core/init-prompt.ts`, `src/main/tool-runtime.ts`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/staging.ts`, `tests/tool-engine.test.ts`, `docs/*`
 - **Summary:**

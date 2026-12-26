@@ -473,6 +473,7 @@ export interface ApiAgentRunResultDto {
   finalContent: string
   newMessages: ApiChatMessageDto[]
   stagedPaths: string[]
+  appliedPaths?: string[]
   readCount: number
   searchCount: number
   steps: number

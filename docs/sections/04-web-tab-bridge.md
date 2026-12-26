@@ -16,6 +16,7 @@ Drive free logged-in web AI sites (AI Studio, Claude #1/#2, Qwen, GLM, and user-
 - [x] Starter adapters: `ai-studio`, `claude`, `qwen`, `glm`, `_template` (validated via tests)
 - [x] In-app custom site wizard (`NewTabModal.tsx`: add multi-account tabs or custom URL + selectors)
 - [x] Structured response block parser (`elixir-read`, `elixir-search`, `elixir-write`, `elixir-patch` SEARCH/REPLACE)
+- [x] v2.1 `mcp_action` JSON protocol engine + `ToolRegistry` (`BridgeRunner.processTextIntoWorkspace()` + `buildInitPrompt()`)
 - [x] Inject prompt / detect streaming end / extract response loop (`BridgeRunner`, `dom-scripts.ts`, `BridgeComposer` + Paste Clipboard fallback)
 - [x] Real Chrome CDP attach mode (`--remote-debugging-port=9222`, `cdp-bridge.ts` + `CdpAttachModal`) for AI Studio / Google login
 - [x] Unit tests for `block-parser` and `adapter-loader` (`tests/web-tab-core.test.ts`)

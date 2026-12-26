@@ -1,10 +1,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { runApiAgentTurn, type ApiAgentStreamEvent } from '../src/core/api-agent'
 import { ApiRouter, type ProviderConfig } from '../src/core/api-router'
+import { CheckpointStore } from '../src/core/checkpoints'
 import { JsonFileMemoryStore } from '../src/core/memory-store'
 import { StagingQueue } from '../src/core/staging-queue'
 
@@ -27,7 +28,7 @@ function sseResponse(chunks: string[]): Response {
 }
 
 describe('runApiAgentTurn', () => {
-  it('streams SSE deltas, reads file on step 1, and stages patch into StagingQueue on step 2', async () => {
+  it('streams SSE deltas, reads file on step 1 via mcp_action, and stages edit_file into StagingQueue on step 2', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'elixir-forge-agent-'))
     try {
       await mkdir(path.join(root, 'src'), { recursive: true })
@@ -41,14 +42,31 @@ describe('runApiAgentTurn', () => {
         }
         if (callNum === 1) {
           return sseResponse([
-            'Let me inspect src/app.ts first.\n\n```elixir-read\n',
-            'src/app.ts\n```'
+            'Let me inspect src/app.ts first.\n\n```json\n',
+            JSON.stringify({
+              mcp_action: 'call',
+              name: 'read_file',
+              purpose: 'Inspect src/app.ts before editing',
+              arguments: { path: 'src/app.ts' }
+            }),
+            '\n```'
           ])
         }
         const lastUser = body.messages[body.messages.length - 1]?.content ?? ''
+        assert.match(lastUser, /"mcp_action": "result"/)
         assert.match(lastUser, /export const val = 1/)
         return sseResponse([
-          '```elixir-patch\npath: src/app.ts\nsummary: Bump val\n<<<<<<< SEARCH\nexport const val = 1\n=======\nexport const val = 2\n>>>>>>> REPLACE\n```'
+          '```json\n' +
+            JSON.stringify({
+              mcp_action: 'call',
+              name: 'edit_file',
+              purpose: 'Bump val from 1 to 2',
+              arguments: {
+                path: 'src/app.ts',
+                edits: [{ oldText: 'export const val = 1', newText: 'export const val = 2' }]
+              }
+            }) +
+            '\n```'
         ])
       }
 
@@ -98,6 +116,69 @@ describe('runApiAgentTurn', () => {
       const eventsList = await memory.listEvents(root)
       assert.equal(eventsList.some((ev) => ev.kind === 'read'), true)
       assert.equal(eventsList.some((ev) => ev.kind === 'stage'), true)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('supports auto-apply-checkpoint mode with CheckpointStore rollback safety', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'elixir-forge-agent-auto-'))
+    try {
+      await mkdir(path.join(root, 'src'), { recursive: true })
+      await writeFile(path.join(root, 'src', 'app.ts'), 'export const val = 10\n', 'utf8')
+
+      const mockFetch: typeof fetch = async () => {
+        return sseResponse([
+          '```json\n' +
+            JSON.stringify({
+              mcp_action: 'call',
+              name: 'edit_file',
+              purpose: 'Set val to 20',
+              arguments: {
+                path: 'src/app.ts',
+                edits: [{ oldText: 'export const val = 10', newText: 'export const val = 20' }]
+              }
+            }) +
+            '\n```'
+        ])
+      }
+
+      const router = new ApiRouter(mockFetch)
+      const staging = new StagingQueue()
+      const checkpoints = new CheckpointStore()
+      const memory = new JsonFileMemoryStore()
+      const providers: ProviderConfig[] = [
+        {
+          id: 'or',
+          name: 'OpenRouter',
+          preset: 'openrouter',
+          baseUrl: 'https://openrouter.test/api/v1',
+          model: 'openrouter/free',
+          apiKey: 'sk-test-123456',
+          enabled: true,
+          priority: 1,
+          requiresKey: true
+        }
+      ]
+
+      const res = await runApiAgentTurn({
+        router,
+        providers,
+        rootDir: root,
+        history: [],
+        userPrompt: 'Set val to 20',
+        editMode: 'auto-apply-checkpoint',
+        staging,
+        checkpoints,
+        memory
+      })
+
+      assert.equal(res.ok, true)
+      assert.deepEqual(res.stagedPaths, [])
+      assert.deepEqual(res.appliedPaths, ['src/app.ts'])
+      assert.equal(await readFile(path.join(root, 'src', 'app.ts'), 'utf8'), 'export const val = 20\n')
+      const cpList = await checkpoints.list(root)
+      assert.equal(cpList.length, 1)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
