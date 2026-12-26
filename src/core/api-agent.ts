@@ -2,6 +2,7 @@ import path from 'node:path'
 import type { ApiRouter, ChatMessage, CompletionAttempt, ProviderConfig } from './api-router'
 import type { CheckpointStore } from './checkpoints'
 import { buildInitPrompt } from './init-prompt'
+import { loadSkills, resolveBuiltinSkillFile } from './skills-loader'
 import type { MemoryStore } from './memory-store'
 import type { StagingQueue } from './staging-queue'
 import {
@@ -46,6 +47,9 @@ export interface RunApiAgentInput {
   memory?: MemoryStore
   editMode?: EditExecutionMode
   executeCommand?: ToolExecutionContext['executeCommand']
+  runInTerminal?: ToolExecutionContext['runInTerminal']
+  terminalSession?: ToolExecutionContext['terminalSession']
+  isMcpApprovalRequired?: (fullToolName: string) => boolean
   onEvent?: (event: ApiAgentStreamEvent) => void
 }
 
@@ -144,9 +148,10 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
     tools: registry.listDescriptors({
       attachFile: false,
       executeCommand: Boolean(input.executeCommand),
-      runInTerminal: false,
-      terminalSession: false
+      runInTerminal: Boolean(input.runInTerminal),
+      terminalSession: Boolean(input.terminalSession)
     }),
+    skills: await loadSkills(input.rootDir),
     editMode
   })
 
@@ -291,10 +296,11 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
     allErrors.push(...parsed.errors)
     const calls = parsed.calls.filter((c) => !isProtocolTemplateCall(c))
 
-    if (calls.length === 0 || !input.rootDir) {
-      if (calls.length > 0 && !input.rootDir) {
-        allErrors.push('Open a workspace folder before executing tools or staging edits.')
-      }
+    if (calls.length === 0) {
+      break
+    }
+    if (!input.rootDir && !calls.some((c) => c.name.includes(':'))) {
+      allErrors.push('Open a workspace folder before executing tools or staging edits.')
       break
     }
 
@@ -307,6 +313,13 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
     const sourceLabel = `API: ${res.providerName || res.model || 'router'}`
 
     for (const call of calls) {
+      if (call.name.includes(':') && input.isMcpApprovalRequired?.(call.name)) {
+        const errMsg = `External MCP tool "${call.name}" requires user approval (non-read-only). Disable requireApproval for this server in MCP Settings or invoke it from a Web Tab with approval.`
+        results.push({ mcp_action: 'result', name: call.name, status: 'error', error: errMsg })
+        allErrors.push(`${call.name}: ${errMsg}`)
+        continue
+      }
+
       const toolRes = await registry.executeCall(call, {
         rootDir: input.rootDir,
         source: sourceLabel,
@@ -314,6 +327,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
         staging: input.staging,
         checkpoints: input.checkpoints,
         memory: input.memory,
+        resolveVirtualFile: async (vp) => resolveBuiltinSkillFile(vp),
         onStagedPaths: (paths) => {
           stepStaged.push(...paths)
           totalStaged.push(...paths)
@@ -322,7 +336,9 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
           stepApplied.push(...paths)
           totalApplied.push(...paths)
         },
-        executeCommand: input.executeCommand
+        executeCommand: input.executeCommand,
+        runInTerminal: input.runInTerminal,
+        terminalSession: input.terminalSession
       })
 
       results.push(toolRes)
@@ -333,7 +349,11 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
         } else if (call.name === 'search_files' || call.name === 'search_code') {
           stepSearches += 1
           totalSearches += 1
-        } else if (call.name === 'execute_command') {
+        } else if (
+          call.name === 'execute_command' ||
+          call.name === 'run_in_terminal' ||
+          call.name === 'terminal_session'
+        ) {
           stepCommands += 1
         }
       } else if (toolRes.error) {

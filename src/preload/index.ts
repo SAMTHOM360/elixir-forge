@@ -25,11 +25,15 @@ import {
   type ElixirApi,
   type HandoffBriefDto,
   type HandoffBriefRequestDto,
+  type McpListResultDto,
+  type McpTestResultDto,
   type MemoryEventKindDto,
   type MemorySnapshotDto,
   type PendingEditDto,
   type ProviderListResultDto,
+  type SaveMcpServerInputDto,
   type SaveProviderInputDto,
+  type SkillDescriptorDto,
   type TaskMetaPatchDto,
   type RestoreCheckpointResultDto,
   type SiteAdapterDto,
@@ -186,8 +190,21 @@ const api: ElixirApi = {
     command: string
     path?: string
     approvalToken: string
+    callName?: string
+    toolArgs?: Record<string, unknown>
   }): Promise<{ ok: boolean; resultMarkdown: string; error?: string }> =>
-    ipcRenderer.invoke(IPC_CHANNELS.TOOLS_APPROVE_EXECUTE, input)
+    ipcRenderer.invoke(IPC_CHANNELS.TOOLS_APPROVE_EXECUTE, input),
+  listMcpServers: (): Promise<McpListResultDto> => ipcRenderer.invoke(IPC_CHANNELS.MCP_LIST),
+  saveMcpServer: (input: SaveMcpServerInputDto): Promise<McpListResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_SAVE, input),
+  deleteMcpServer: (id: string): Promise<McpListResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_DELETE, id),
+  toggleMcpServer: (id: string, enabled: boolean): Promise<McpListResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_TOGGLE, id, enabled),
+  testMcpServer: (input: { id?: string; config?: SaveMcpServerInputDto }): Promise<McpTestResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_TEST, input),
+  refreshMcpServers: (): Promise<McpListResultDto> => ipcRenderer.invoke(IPC_CHANNELS.MCP_REFRESH),
+  listSkills: (): Promise<SkillDescriptorDto[]> => ipcRenderer.invoke(IPC_CHANNELS.SKILLS_LIST)
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

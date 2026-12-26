@@ -56,7 +56,14 @@ export const IPC_CHANNELS = {
   TERMINAL_ABORT: 'terminal:abort',
   TOOLS_GET_EDIT_MODE: 'tools:get-edit-mode',
   TOOLS_SET_EDIT_MODE: 'tools:set-edit-mode',
-  TOOLS_APPROVE_EXECUTE: 'tools:approve-execute'
+  TOOLS_APPROVE_EXECUTE: 'tools:approve-execute',
+  MCP_LIST: 'mcp:list',
+  MCP_SAVE: 'mcp:save',
+  MCP_DELETE: 'mcp:delete',
+  MCP_TOGGLE: 'mcp:toggle',
+  MCP_TEST: 'mcp:test',
+  MCP_REFRESH: 'mcp:refresh',
+  SKILLS_LIST: 'skills:list'
 } as const
 
 export interface AppInfo {
@@ -171,6 +178,7 @@ export interface SiteAdapterDto {
     stopButton: string
   }
   limitKeywords: string[]
+  maxInputChars?: number
   notes?: string
 }
 
@@ -262,6 +270,7 @@ export interface PendingAiCommandDto {
   command: string
   purpose: string
   path?: string
+  toolArgs?: Record<string, unknown>
   assessment: CommandAssessmentDto
   cwd: string
 }
@@ -518,6 +527,69 @@ export interface TerminalRunResultDto {
   error?: string
 }
 
+export type McpTransportTypeDto = 'stdio' | 'http' | 'sse'
+
+export interface McpServerPublicDto {
+  id: string
+  name: string
+  transport: McpTransportTypeDto
+  enabled: boolean
+  command?: string
+  args?: string[]
+  envKeys?: string[]
+  url?: string
+  headerKeys?: string[]
+  requireApproval: boolean
+  timeoutMs?: number
+}
+
+export interface SaveMcpServerInputDto {
+  id: string
+  name: string
+  transport: McpTransportTypeDto
+  enabled: boolean
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  url?: string
+  headers?: Record<string, string>
+  preserveSecrets?: boolean
+  requireApproval?: boolean
+  timeoutMs?: number
+}
+
+export interface McpServerStatusDto {
+  id: string
+  name: string
+  transport: McpTransportTypeDto
+  enabled: boolean
+  status: 'disconnected' | 'connected' | 'error'
+  toolCount: number
+  tools: string[]
+  error?: string
+}
+
+export interface McpListResultDto {
+  servers: McpServerPublicDto[]
+  statuses: McpServerStatusDto[]
+}
+
+export interface McpTestResultDto {
+  ok: boolean
+  toolCount: number
+  tools: string[]
+  error?: string
+}
+
+export interface SkillDescriptorDto {
+  name: string
+  description: string
+  relativePath: string
+  sourceDir: string
+  skillFilePath: string
+  source: 'workspace' | 'builtin'
+}
+
 export interface ElixirApi {
   getAppInfo: () => Promise<AppInfo>
   pickFolder: () => Promise<WorkspaceInfo | null>
@@ -587,5 +659,14 @@ export interface ElixirApi {
     command: string
     path?: string
     approvalToken: string
+    callName?: string
+    toolArgs?: Record<string, unknown>
   }) => Promise<{ ok: boolean; resultMarkdown: string; error?: string }>
+  listMcpServers: () => Promise<McpListResultDto>
+  saveMcpServer: (input: SaveMcpServerInputDto) => Promise<McpListResultDto>
+  deleteMcpServer: (id: string) => Promise<McpListResultDto>
+  toggleMcpServer: (id: string, enabled: boolean) => Promise<McpListResultDto>
+  testMcpServer: (input: { id?: string; config?: SaveMcpServerInputDto }) => Promise<McpTestResultDto>
+  refreshMcpServers: () => Promise<McpListResultDto>
+  listSkills: () => Promise<SkillDescriptorDto[]>
 }

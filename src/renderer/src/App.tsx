@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
+  Plug,
   Sparkles,
   Terminal,
   Zap
@@ -37,6 +38,7 @@ import FilePreviewPane, {
   type NumericLineRange
 } from './components/FilePreviewPane'
 import HandoffModal from './components/HandoffModal'
+import McpModal from './components/McpModal'
 import NewTabModal from './components/NewTabModal'
 import ProvidersModal from './components/ProvidersModal'
 import SharedMemoryPanel from './components/SharedMemoryPanel'
@@ -90,13 +92,17 @@ export default function App() {
   const [memoryBusy, setMemoryBusy] = useState<boolean>(false)
   const [handoffModalOpen, setHandoffModalOpen] = useState<boolean>(false)
   const [providersModalOpen, setProvidersModalOpen] = useState<boolean>(false)
+  const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false)
+  const [connectedMcpCount, setConnectedMcpCount] = useState<number>(0)
   const [readyApiCount, setReadyApiCount] = useState<number>(0)
   const [toolEditMode, setToolEditMode] = useState<EditExecutionModeDto>('stage')
   const [pendingApproval, setPendingApproval] = useState<{
     assessment: CommandAssessmentDto
     cwd: string
     fromAi?: boolean
+    callName?: string
     path?: string
+    toolArgs?: Record<string, unknown>
   } | null>(null)
   const [approvalBusy, setApprovalBusy] = useState<boolean>(false)
   const [lastTermResult, setLastTermResult] = useState<TerminalRunResultDto | null>(null)
@@ -133,6 +139,15 @@ export default function App() {
       .getToolEditMode()
       .then((mode) => {
         if (mounted) setToolEditMode(mode)
+      })
+      .catch(() => {})
+
+    window.elixir
+      .listMcpServers()
+      .then((res) => {
+        if (mounted) {
+          setConnectedMcpCount(res.statuses.filter((s) => s.status === 'connected').length)
+        }
       })
       .catch(() => {})
 
@@ -563,7 +578,9 @@ export default function App() {
           assessment: first.assessment,
           cwd: first.cwd,
           fromAi: true,
-          path: first.path
+          callName: first.callName,
+          path: first.path,
+          toolArgs: first.toolArgs
         })
       }
       if (res.appliedPaths && res.appliedPaths.length > 0) {
@@ -575,6 +592,9 @@ export default function App() {
       } else if (res.readCount > 0 || res.searchCount > 0) {
         await refreshMemory()
         showNotice(`Executed ${res.readCount} read(s), ${res.searchCount} search(es)`)
+      } else if (res.followUpMarkdown) {
+        await refreshMemory()
+        showNotice('Executed AI tool action(s) — results ready in follow-up composer')
       } else if (res.limitWarning) {
         await refreshMemory()
       } else if (res.errors.length === 0 && (!res.pendingCommands || res.pendingCommands.length === 0)) {
@@ -905,6 +925,7 @@ export default function App() {
       cdpModalOpen ||
       handoffModalOpen ||
       providersModalOpen ||
+      mcpModalOpen ||
       Boolean(pendingApproval)
   )
   const activeTabObj = activeTabId ? tabs.find((t) => t.id === activeTabId) ?? null : null
@@ -1031,6 +1052,19 @@ export default function App() {
           >
             <Zap className="h-3.5 w-3.5 text-amber-300" />
             <span>{readyApiCount > 0 ? `API (${readyApiCount})` : 'API Router'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMcpModalOpen(true)}
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+              connectedMcpCount > 0
+                ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20'
+                : 'border-forge-border bg-forge-elevated text-slate-200 hover:border-cyan-400/40 hover:text-white'
+            }`}
+            title="Configure external MCP servers (stdio/http/sse) and inspect Skills"
+          >
+            <Plug className="h-3.5 w-3.5 text-cyan-300" />
+            <span>{connectedMcpCount > 0 ? `MCP (${connectedMcpCount})` : 'MCP & Skills'}</span>
           </button>
           <button
             type="button"
@@ -1305,11 +1339,22 @@ export default function App() {
         />
       )}
 
+      {mcpModalOpen && (
+        <McpModal
+          onConnectedCountChanged={setConnectedMcpCount}
+          onClose={() => setMcpModalOpen(false)}
+        />
+      )}
+
       {pendingApproval && (
         <CommandApprovalModal
           assessment={pendingApproval.assessment}
           cwd={pendingApproval.cwd}
-          sourceLabel={pendingApproval.fromAi ? 'AI Tool (execute_command)' : 'Terminal'}
+          sourceLabel={
+            pendingApproval.fromAi
+              ? `AI Tool (${pendingApproval.callName ?? 'execute_command'})`
+              : 'Terminal'
+          }
           busy={approvalBusy}
           onCancel={() => setPendingApproval(null)}
           onApproveOnce={() => {
@@ -1323,7 +1368,9 @@ export default function App() {
                   const res = await window.elixir.approveAndExecuteAiCommand({
                     command: pendingApproval.assessment.command,
                     path: pendingApproval.path,
-                    approvalToken: token
+                    approvalToken: token,
+                    callName: pendingApproval.callName,
+                    toolArgs: pendingApproval.toolArgs
                   })
                   if (res.ok) {
                     setFollowUpMarkdown(res.resultMarkdown)

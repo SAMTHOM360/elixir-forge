@@ -21,6 +21,7 @@ export interface SiteAdapter {
   authMode: AdapterAuthMode
   selectors: SiteAdapterSelectors
   limitKeywords: string[]
+  maxInputChars?: number
   notes?: string
 }
 
@@ -101,6 +102,18 @@ export function validateSiteAdapter(raw: unknown): SiteAdapter {
     .filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
     .map((k) => k.trim())
 
+  let maxInputChars: number | undefined
+  if (obj.maxInputChars !== undefined) {
+    if (
+      typeof obj.maxInputChars !== 'number' ||
+      !Number.isFinite(obj.maxInputChars) ||
+      obj.maxInputChars < 500
+    ) {
+      throw new AdapterValidationError('maxInputChars must be a finite number >= 500.')
+    }
+    maxInputChars = Math.floor(obj.maxInputChars)
+  }
+
   const notes = typeof obj.notes === 'string' ? obj.notes : undefined
 
   return {
@@ -118,6 +131,7 @@ export function validateSiteAdapter(raw: unknown): SiteAdapter {
       stopButton
     },
     limitKeywords,
+    ...(maxInputChars !== undefined ? { maxInputChars } : {}),
     ...(notes !== undefined ? { notes } : {})
   }
 }

@@ -13,6 +13,11 @@ import { IPC_CHANNELS, type EditExecutionModeDto } from '@shared/ipc'
 import { getSharedMemoryStore } from './ipc/memory'
 import { getSharedApprovalStore } from './ipc/terminal'
 import { getActiveWorkspaceRoot } from './ipc/workspace'
+import {
+  getSharedTerminalSessionManager,
+  type ManageTerminalSessionInput,
+  type StartTerminalSessionInput
+} from './terminal/sessions'
 
 const sharedRegistry = new ToolRegistry()
 let editExecutionMode: EditExecutionMode = 'stage'
@@ -121,6 +126,22 @@ export async function runSafeWorkspaceCommand(
   })
 }
 
+export async function runTerminalSessionCommand(
+  rootDir: string,
+  args: StartTerminalSessionInput,
+  opts?: {
+    approvedTokenValid?: boolean
+    onNeedsApproval?: (assessment: CommandAssessment, cwd: string) => void
+  }
+): Promise<string> {
+  const res = await getSharedTerminalSessionManager().startSession(rootDir, args, opts)
+  return JSON.stringify(res, null, 2)
+}
+
+export async function manageTerminalSession(args: ManageTerminalSessionInput): Promise<string> {
+  return getSharedTerminalSessionManager().manageSession(args)
+}
+
 export function registerToolIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.TOOLS_GET_EDIT_MODE, (): EditExecutionModeDto => {
     return getEditExecutionMode()
@@ -137,15 +158,28 @@ export function registerToolIpcHandlers(): void {
     IPC_CHANNELS.TOOLS_APPROVE_EXECUTE,
     async (
       _event,
-      input: { command: string; path?: string; approvalToken: string }
+      input: {
+        command: string
+        path?: string
+        approvalToken: string
+        callName?: string
+        toolArgs?: Record<string, unknown>
+      }
     ): Promise<{ ok: boolean; resultMarkdown: string; error?: string }> => {
+      const rawName = String(input?.callName ?? '').trim()
+      const isMcpCall = rawName.includes(':')
+      const callName = isMcpCall
+        ? rawName
+        : rawName === 'run_in_terminal'
+          ? 'run_in_terminal'
+          : 'execute_command'
       const rootDir = getActiveWorkspaceRoot()
-      if (!rootDir) {
+      if (!rootDir && !isMcpCall) {
         const error = 'Open a workspace folder before executing AI commands.'
         return {
           ok: false,
           resultMarkdown: formatMcpResults([
-            { mcp_action: 'result', name: 'execute_command', status: 'error', error }
+            { mcp_action: 'result', name: callName, status: 'error', error }
           ]),
           error
         }
@@ -153,35 +187,71 @@ export function registerToolIpcHandlers(): void {
 
       const command = String(input?.command ?? '').trim()
       const token = String(input?.approvalToken ?? '').trim()
-      const valid = token ? getSharedApprovalStore().consume(token, command, rootDir) : false
+      const valid = token ? getSharedApprovalStore().consume(token, command, rootDir ?? '') : false
       if (!valid) {
         const error = 'Approval token is invalid, expired, or does not match this command.'
         return {
           ok: false,
           resultMarkdown: formatMcpResults([
-            { mcp_action: 'result', name: 'execute_command', status: 'error', error }
+            { mcp_action: 'result', name: callName, status: 'error', error }
           ]),
           error
         }
       }
 
       try {
-        const output = await runSafeWorkspaceCommand(
-          rootDir,
-          { command, path: input?.path },
-          { approvedTokenValid: true }
-        )
+        if (isMcpCall) {
+          const toolRes = await getSharedToolRegistry().executeCall(
+            {
+              mcp_action: 'call',
+              name: callName,
+              purpose: 'Approved external MCP tool call',
+              arguments: input?.toolArgs ?? {}
+            },
+            {
+              rootDir,
+              source: 'McpApproval'
+            }
+          )
+          if (rootDir) {
+            await getSharedMemoryStore()
+              .appendEvent(rootDir, {
+                kind: 'note',
+                summary: `Approved MCP tool: ${callName}`,
+                source: 'CommandApproval'
+              })
+              .catch(() => {})
+          }
+          return {
+            ok: toolRes.status === 'success',
+            resultMarkdown: formatMcpResults([toolRes]),
+            ...(toolRes.error ? { error: toolRes.error } : {})
+          }
+        }
+
+        const output =
+          callName === 'run_in_terminal'
+            ? await runTerminalSessionCommand(
+                rootDir!,
+                { command, path: input?.path },
+                { approvedTokenValid: true }
+              )
+            : await runSafeWorkspaceCommand(
+                rootDir!,
+                { command, path: input?.path },
+                { approvedTokenValid: true }
+              )
         await getSharedMemoryStore()
-          .appendEvent(rootDir, {
+          .appendEvent(rootDir!, {
             kind: 'note',
-            summary: `Approved AI execute_command: ${command.slice(0, 100)}`,
+            summary: `Approved AI ${callName}: ${command.slice(0, 100)}`,
             source: 'CommandApproval'
           })
           .catch(() => {})
         return {
           ok: true,
           resultMarkdown: formatMcpResults([
-            { mcp_action: 'result', name: 'execute_command', status: 'success', output }
+            { mcp_action: 'result', name: callName, status: 'success', output }
           ])
         }
       } catch (err: unknown) {
@@ -189,7 +259,7 @@ export function registerToolIpcHandlers(): void {
         return {
           ok: false,
           resultMarkdown: formatMcpResults([
-            { mcp_action: 'result', name: 'execute_command', status: 'error', error }
+            { mcp_action: 'result', name: callName, status: 'error', error }
           ]),
           error
         }

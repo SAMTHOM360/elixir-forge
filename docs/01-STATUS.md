@@ -1,11 +1,11 @@
 # ElixirForge — Live Status Dashboard
 
-- **Project Stage:** v2 Webcode Parity — ToolRegistry & JSON Protocol Foundation
+- **Project Stage:** v2 Webcode Parity — External MCP Client & Skills Loader Complete
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-26
-- **Last Working State:** v2.1 Wiring Complete (`typecheck` PASS, `npm test` 42/42 PASS in 201ms, `build` clean). Unified `ToolRegistry` and `mcp_action` JSON protocol now power both `BridgeRunner` (Web Tabs/CDP) and `ApiAgent` (Free API Router) with dual edit modes (`stage` vs `auto-apply-checkpoint`), guarded AI command execution approval via `CommandApprovalModal`, and `StagingPane` editMode toggle.
-- **Active Task:** Build v2.2 (persistent terminal sessions + DataTransfer attachment overflow).
-- **Next Immediate Step:** Implement `run_in_terminal` & `terminal_session` (`src/main/terminal/sessions.ts`) and DataTransfer attachment overflow in `dom-scripts.ts`.
+- **Last Working State:** v2.3 Complete (`typecheck` PASS, `npm test` 52/52 PASS across 28 suites, `build` clean). Added zero-dep `McpClientManager` (`src/core/mcp-client.ts` supporting `stdio`, `http`, `sse` JSON-RPC 2.0 + `<serverId>:<toolName>` registration + approval gating), `src/main/ipc/mcp.ts` (`userData/mcp.json` mode `0o600`), `src/core/skills-loader.ts` (`.agents/skills`, `.codex/skills`, and read-only `.elixir-forge/builtin-skills`), and `McpModal.tsx` (wired into header + `showingOverlay`).
+- **Active Task:** Build v2.4 (modular state hooks, editable Monaco editor, adapter expansion).
+- **Next Immediate Step:** Extract `src/renderer/src/App.tsx` state into focused hooks, upgrade `FilePreviewPane.tsx` to lazy-loaded editable Monaco editor, and add `chatgpt.json` / `gemini.json` / `deepseek.json` adapters.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

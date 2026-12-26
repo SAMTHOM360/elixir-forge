@@ -4,7 +4,12 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parseElixirBlocks } from '../src/core/block-parser'
-import { buildExtractResponseScript, buildInjectPromptScript } from '../src/core/dom-scripts'
+import {
+  buildAttachFileScript,
+  buildExtractResponseScript,
+  buildInjectPromptScript,
+  resolveAttachmentType
+} from '../src/core/dom-scripts'
 import { searchInWorkspace } from '../src/core/workspace-jail'
 
 describe('body-header block parsing for rendered web chats', () => {
@@ -135,6 +140,106 @@ describe('dom-scripts builders', () => {
       assert.equal(out.reconstructedBlocksText.includes('```elixir-read\nsrc/App.tsx\n```'), true)
     } finally {
       g.document = prevDoc
+    }
+  })
+
+  it('validates supported attachment types and generates DataTransfer paste script', async () => {
+    assert.deepEqual(resolveAttachmentType('notes/overflow-init.txt'), {
+      mimeType: 'text/plain',
+      isText: true
+    })
+    assert.deepEqual(resolveAttachmentType('img/shot.PNG'), {
+      mimeType: 'image/png',
+      isText: false
+    })
+    assert.deepEqual(resolveAttachmentType('doc/spec.pdf'), {
+      mimeType: 'application/pdf',
+      isText: false
+    })
+    assert.throws(() => resolveAttachmentType('bin/payload.exe'), /Unsupported attachment type/i)
+
+    const attachJs = buildAttachFileScript(
+      { input: 'textarea' },
+      {
+        fileName: 'overflow-init.txt',
+        mimeType: 'text/plain',
+        base64Data: Buffer.from('hello overflow', 'utf8').toString('base64')
+      }
+    )
+    new Function(attachJs)
+
+    const g = globalThis as unknown as Record<string, unknown>
+    const prev = {
+      document: g.document,
+      DataTransfer: g.DataTransfer,
+      ClipboardEvent: g.ClipboardEvent,
+      DragEvent: g.DragEvent,
+      File: g.File
+    }
+    try {
+      let pastedFileName = ''
+      const fakeInput = {
+        tagName: 'TEXTAREA',
+        getBoundingClientRect: () => ({ width: 200, height: 40 }),
+        focus: () => {},
+        dispatchEvent: (evt: { type: string; clipboardData?: { files?: Array<{ name: string }> } }) => {
+          if (evt.type === 'paste' && evt.clipboardData?.files?.[0]) {
+            pastedFileName = evt.clipboardData.files[0].name
+            return false // defaultPrevented = true
+          }
+          return true
+        },
+        querySelectorAll: () => []
+      }
+      g.DataTransfer = class {
+        files: unknown[] = []
+        items = {
+          add: (f: unknown) => {
+            this.files.push(f)
+          }
+        }
+      }
+      g.File = class {
+        name: string
+        constructor(_parts: unknown[], name: string) {
+          this.name = name
+        }
+      }
+      g.ClipboardEvent = class {
+        type: string
+        clipboardData: unknown
+        constructor(type: string, init?: { clipboardData?: unknown }) {
+          this.type = type
+          this.clipboardData = init?.clipboardData
+        }
+      }
+      g.DragEvent = class {
+        type: string
+        constructor(type: string) {
+          this.type = type
+        }
+      }
+      g.document = {
+        body: { innerText: '' },
+        querySelectorAll: (sel: string) => (sel === 'textarea' ? [fakeInput] : [])
+      }
+
+      const res = await (new Function(`return (${attachJs})`)() as Promise<{
+        ok: boolean
+        method: string
+        confirmed: boolean
+        fileName: string
+      }>)
+      assert.equal(res.ok, true)
+      assert.equal(res.method, 'paste')
+      assert.equal(res.confirmed, true)
+      assert.equal(pastedFileName, 'overflow-init.txt')
+    } finally {
+      g.document = prev.document
+      g.DataTransfer = prev.DataTransfer
+      g.ClipboardEvent = prev.ClipboardEvent
+      g.DragEvent = prev.DragEvent
+      g.File = prev.File
     }
   })
 })

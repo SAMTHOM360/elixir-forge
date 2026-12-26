@@ -1,12 +1,14 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { IPC_CHANNELS, type AppInfo } from '@shared/ipc'
+import { disposeAllMcpClients, registerMcpIpcHandlers, syncConfiguredMcpServers } from './ipc/mcp'
 import { registerMemoryIpcHandlers } from './ipc/memory'
 import { registerProviderIpcHandlers } from './ipc/providers'
 import { registerTerminalIpcHandlers } from './ipc/terminal'
 import { registerWorkspaceIpcHandlers } from './ipc/workspace'
 import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ipc/staging'
 import { registerTabIpcHandlers } from './ipc/tabs'
+import { disposeAllTerminalSessions } from './terminal/sessions'
 import { registerToolIpcHandlers } from './tool-runtime'
 import { TabManager } from './tabs/tab-manager'
 
@@ -74,13 +76,18 @@ function registerIpcHandlers(): void {
 
 app.whenReady().then(() => {
   registerIpcHandlers()
-  registerWorkspaceIpcHandlers(() => mainWindow, clearStagingForWorkspaceSwitch)
+  registerWorkspaceIpcHandlers(() => mainWindow, () => {
+    clearStagingForWorkspaceSwitch()
+    disposeAllTerminalSessions()
+  })
   registerStagingIpcHandlers()
   registerMemoryIpcHandlers()
   registerProviderIpcHandlers()
   registerTerminalIpcHandlers()
   registerToolIpcHandlers()
+  registerMcpIpcHandlers()
   registerTabIpcHandlers(tabManager)
+  void syncConfiguredMcpServers().catch(() => {})
   mainWindow = createMainWindow()
 
   app.on('activate', () => {
@@ -88,6 +95,11 @@ app.whenReady().then(() => {
       mainWindow = createMainWindow()
     }
   })
+})
+
+app.on('before-quit', () => {
+  disposeAllTerminalSessions()
+  void disposeAllMcpClients().catch(() => {})
 })
 
 app.on('window-all-closed', () => {

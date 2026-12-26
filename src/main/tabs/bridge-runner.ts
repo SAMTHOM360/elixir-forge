@@ -1,8 +1,17 @@
 import { createHash } from 'node:crypto'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { detectRateLimitSignal, type SiteAdapter } from '@core/adapter-loader'
-import { buildExtractResponseScript, buildInjectPromptScript } from '@core/dom-scripts'
+import {
+  buildAttachFileScript,
+  buildExtractResponseScript,
+  buildInjectPromptScript,
+  MAX_ATTACHMENT_BYTES,
+  resolveAttachmentType,
+  type AttachFileBrowserResult
+} from '@core/dom-scripts'
 import { buildInitPrompt } from '@core/init-prompt'
+import { loadSkills, resolveBuiltinSkillFile } from '@core/skills-loader'
 import {
   formatMcpResults,
   isProtocolTemplateCall,
@@ -10,6 +19,8 @@ import {
   type McpResultEnvelope
 } from '@core/tool-protocol'
 import {
+  assertInsideJail,
+  isSensitiveFile,
   readTextPreserveEol,
   sliceContentByLineRanges
 } from '@core/workspace-jail'
@@ -21,16 +32,21 @@ import type {
   BridgeTarget,
   PendingAiCommandDto
 } from '@shared/ipc'
+import { getSharedMcpManager } from '../ipc/mcp'
 import { getSharedMemoryStore } from '../ipc/memory'
 import { getSharedCheckpointStore, getSharedStagingQueue } from '../ipc/staging'
 import { getActiveWorkspaceRoot } from '../ipc/workspace'
 import {
   getEditExecutionMode,
   getSharedToolRegistry,
-  runSafeWorkspaceCommand
+  manageTerminalSession,
+  runSafeWorkspaceCommand,
+  runTerminalSessionCommand
 } from '../tool-runtime'
 import { evalInCdpTarget } from './cdp-bridge'
 import type { TabManager } from './tab-manager'
+
+const DEFAULT_MAX_INPUT_CHARS = 25_000
 
 interface ExtractedDomPayload {
   ok: boolean
@@ -108,14 +124,16 @@ export class BridgeRunner {
 
     if (input.includeInit || input.includeInstructions) {
       const registry = getSharedToolRegistry()
+      const activeWsRoot = getActiveWorkspaceRoot()
       const initPrompt = await buildInitPrompt({
-        rootDir: getActiveWorkspaceRoot(),
+        rootDir: activeWsRoot,
         tools: registry.listDescriptors({
-          attachFile: false,
+          attachFile: true,
           executeCommand: true,
-          runInTerminal: false,
-          terminalSession: false
+          runInTerminal: true,
+          terminalSession: true
         }),
+        skills: await loadSkills(activeWsRoot),
         editMode: getEditExecutionMode()
       })
       parts.push(initPrompt)
@@ -182,7 +200,36 @@ export class BridgeRunner {
       return { ok: false, sent: false, reason: 'Prompt is empty.', charCount: 0 }
     }
 
-    const script = buildInjectPromptScript(adapter.selectors, finalPrompt, input.autoSend)
+    let promptToInject = finalPrompt
+    const maxInputChars = adapter.maxInputChars ?? DEFAULT_MAX_INPUT_CHARS
+    const activeRoot = getActiveWorkspaceRoot()
+
+    if (finalPrompt.length > maxInputChars && activeRoot) {
+      const isInitOverflow = Boolean(input.includeInit || input.includeInstructions)
+      const cacheFileName = isInitOverflow ? 'overflow-init.txt' : 'overflow-result.txt'
+      const cacheRelPath = `.elixir-forge/cache/${cacheFileName}`
+      try {
+        const { absPath } = await assertInsideJail(activeRoot, cacheRelPath)
+        await mkdir(path.dirname(absPath), { recursive: true })
+        await writeFile(absPath, finalPrompt, 'utf8')
+
+        const attachRes = await this.attachFileToTarget(input.target, activeRoot, cacheRelPath)
+        if (attachRes.ok) {
+          const shortUserPrompt = input.promptText.trim()
+          promptToInject =
+            isInitOverflow && shortUserPrompt && shortUserPrompt.length <= 1500
+              ? `[Attachment loaded: inspect ${cacheFileName} for initial workspace context and tools]\n\n${shortUserPrompt}`
+              : isInitOverflow
+                ? `[Attachment loaded: inspect ${cacheFileName} for initial workspace context and tools]`
+                : `[Attachment loaded: inspect ${cacheFileName} for full tool output and workspace results]`
+          await new Promise((r) => setTimeout(r, 300))
+        }
+      } catch {
+        // Fall back to direct text injection if overflow attachment cannot be delivered.
+      }
+    }
+
+    const script = buildInjectPromptScript(adapter.selectors, promptToInject, input.autoSend)
     let res = await this.evalTarget<{
       ok: boolean
       sent: boolean
@@ -250,7 +297,7 @@ export class BridgeRunner {
         ? `${extracted.reconstructedBlocksText}\n\n${pageText}`
         : pageText
 
-    const result = await this.processTextIntoWorkspace(combined, label)
+    const result = await this.processTextIntoWorkspace(combined, label, target)
     const finalLimit = result.limitWarning ?? limitWarning
     if (finalLimit) {
       const root = getActiveWorkspaceRoot()
@@ -272,9 +319,57 @@ export class BridgeRunner {
     }
   }
 
+  async attachFileToTarget(
+    target: BridgeTarget,
+    rootDir: string,
+    relPath: string
+  ): Promise<AttachFileBrowserResult & { byteSize: number }> {
+    const { adapter } = await this.resolveTarget(target)
+    const { absPath, relPath: normalizedRel } = await assertInsideJail(rootDir, relPath)
+    const fileName = path.posix.basename(normalizedRel)
+    if (isSensitiveFile(fileName)) {
+      throw new Error(`Sensitive file blocked from attach_file: ${normalizedRel}`)
+    }
+
+    const { mimeType, isText } = resolveAttachmentType(normalizedRel)
+    const info = await stat(absPath)
+    if (!info.isFile()) {
+      throw new Error(`Attachment path is not a regular file: ${normalizedRel}`)
+    }
+    if (info.size > MAX_ATTACHMENT_BYTES) {
+      throw new Error(
+        `Attachment exceeds 20 MB limit (${info.size} bytes): ${normalizedRel}`
+      )
+    }
+
+    const rawBytes = await readFile(absPath)
+    if (isText) {
+      if (rawBytes.includes(0)) {
+        throw new Error(`Text attachment contains binary NUL bytes: ${normalizedRel}`)
+      }
+      try {
+        new TextDecoder('utf-8', { fatal: true }).decode(rawBytes)
+      } catch {
+        throw new Error(`Text attachment must be valid UTF-8: ${normalizedRel}`)
+      }
+    }
+
+    const script = buildAttachFileScript(adapter.selectors, {
+      fileName,
+      mimeType,
+      base64Data: rawBytes.toString('base64')
+    })
+    const res = await this.evalTarget<AttachFileBrowserResult>(target, script)
+    if (!res?.ok) {
+      throw new Error(res?.reason || `Failed to attach ${fileName} to target conversation.`)
+    }
+    return { ...res, byteSize: info.size }
+  }
+
   async processTextIntoWorkspace(
     rawText: string,
-    sourceLabel = 'clipboard'
+    sourceLabel = 'clipboard',
+    activeTarget?: BridgeTarget
   ): Promise<BridgeCaptureResultDto> {
     const parsed = parseMcpToolCalls(rawText)
     const errors = [...parsed.errors]
@@ -308,8 +403,29 @@ export class BridgeRunner {
     const memory = getSharedMemoryStore()
     const editMode = getEditExecutionMode()
 
+    const mcpManager = getSharedMcpManager()
     for (const call of calls) {
-      if (!root) break
+      const isMcpCall = call.name.includes(':')
+      if (!root && !isMcpCall) break
+
+      if (isMcpCall && mcpManager.isToolApprovalRequired(call.name)) {
+        const displayCmd = `${call.name} ${JSON.stringify(call.arguments ?? {})}`
+        pendingCommands.push({
+          callName: call.name,
+          command: displayCmd,
+          purpose: call.purpose,
+          toolArgs: call.arguments ?? {},
+          assessment: {
+            command: displayCmd,
+            risk: 'caution',
+            reasons: ['External MCP tool requires explicit approval (non-read-only).'],
+            requiresApproval: true
+          },
+          cwd: root ?? ''
+        })
+        continue
+      }
+
       let needsApproval = false
 
       const res = await registry.executeCall(call, {
@@ -319,23 +435,50 @@ export class BridgeRunner {
         staging,
         checkpoints,
         memory,
+        resolveVirtualFile: async (vp) => resolveBuiltinSkillFile(vp),
         onStagedPaths: (paths) => stagedPaths.push(...paths),
         onAppliedPaths: (paths) => appliedPaths.push(...paths),
-        executeCommand: async (args) => {
-          return runSafeWorkspaceCommand(root, args, {
-            onNeedsApproval: (assessment, cwd) => {
-              needsApproval = true
-              pendingCommands.push({
-                callName: call.name,
-                command: assessment.command,
-                purpose: call.purpose,
-                path: args.path,
-                assessment,
-                cwd
+        executeCommand: root
+          ? async (args) => {
+              return runSafeWorkspaceCommand(root, args, {
+                onNeedsApproval: (assessment, cwd) => {
+                  needsApproval = true
+                  pendingCommands.push({
+                    callName: call.name,
+                    command: assessment.command,
+                    purpose: call.purpose,
+                    path: args.path,
+                    assessment,
+                    cwd
+                  })
+                }
               })
             }
-          })
-        }
+          : undefined,
+        runInTerminal: root
+          ? async (args) => {
+              return runTerminalSessionCommand(root, args, {
+                onNeedsApproval: (assessment, cwd) => {
+                  needsApproval = true
+                  pendingCommands.push({
+                    callName: call.name,
+                    command: assessment.command,
+                    purpose: call.purpose,
+                    path: args.path,
+                    assessment,
+                    cwd
+                  })
+                }
+              })
+            }
+          : undefined,
+        terminalSession: root ? async (args) => manageTerminalSession(args) : undefined,
+        attachFile: activeTarget && root
+          ? async (relPath) => {
+              const attached = await this.attachFileToTarget(activeTarget, root, relPath)
+              return `Attached ${attached.fileName} (${attached.byteSize} bytes) via ${attached.method}${attached.confirmed ? ' (confirmed)' : ''}.`
+            }
+          : undefined
       })
 
       if (needsApproval && res.status === 'error') {

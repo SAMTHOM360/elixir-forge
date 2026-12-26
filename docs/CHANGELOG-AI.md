@@ -12,6 +12,28 @@
 
 ---
 
+### 2026-12-26 | Gemini (via webcode) | Section(s): 01, 04, 06, v2 (v2.3 External MCP Client + Skills Loader)
+- **Files:** `src/core/mcp-client.ts`, `src/core/skills-loader.ts`, `src/main/ipc/mcp.ts`, `src/main/tool-runtime.ts`, `src/main/index.ts`, `src/main/tabs/bridge-runner.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/components/McpModal.tsx`, `src/renderer/src/App.tsx`, `tests/mcp-skills.test.ts`, `docs/*`
+- **Summary:**
+  - Built zero-dep `McpClientManager` supporting `stdio` (newline-delimited JSON-RPC 2.0) and `http`/`sse` (Node 22 `fetch()` + `text/event-stream` parsing + `mcp-session-id`), strict config validation (blocking reserved `filesystem`/`command`/`internal`), `<serverId>:<toolName>` registration into `ToolRegistry`, and per-server approval gating for non-read-only MCP tools.
+  - Built `src/main/ipc/mcp.ts` persisting secrets in Electron `userData/mcp.json` (`mode: 0o600`, atomic temp-file rename), plus `McpModal.tsx` (MCP Servers + Skills tabs) wired into `App.tsx` header and `showingOverlay`.
+  - Built `src/core/skills-loader.ts` scanning `.agents/skills/*/SKILL.md` and `.codex/skills/*/SKILL.md` plus read-only built-in virtual skills under `.elixir-forge/builtin-skills/`, wired into `init-prompt.ts` and `read_file` across `BridgeRunner` and `ApiAgent`.
+  - Added `tests/mcp-skills.test.ts` testing frontmatter parsing, workspace override, built-in traversal rejection, real stdio JSON-RPC mock server, HTTP+SSE mock server, and `ToolRegistry` sync/disable (52/52 tests pass across 28 suites).
+- **Cross-Deps Impacted:** `v2.3-mcp-skills` feeds `<serverId>:<toolName>` and Skills into `ToolRegistry`, `BridgeRunner`, and `ApiAgent`; `TOOLS_APPROVE_EXECUTE` now accepts `toolArgs` for approved non-read-only MCP calls.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 52/52 in ~688ms, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Build v2.4 (modular state hooks out of `App.tsx`, editable lazy-loaded Monaco code editor in `FilePreviewPane.tsx`, and `chatgpt.json` / `gemini.json` / `deepseek.json` adapters).
+
+### 2026-12-26 | Gemini (via webcode) | Section(s): 04, 06, 07, v2 (v2.2 Persistent Terminal Sessions + Attachment Overflow)
+- **Files:** `src/core/terminal-sessions.ts`, `src/main/terminal/sessions.ts`, `src/main/tool-runtime.ts`, `src/main/index.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `src/core/adapter-loader.ts`, `src/core/dom-scripts.ts`, `src/main/tabs/bridge-runner.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/App.tsx`, `tests/terminal-sessions.test.ts`, `tests/dom-scripts.test.ts`, `docs/*`
+- **Summary:**
+  - Built `TerminalSessionManager` & `LineRingBuffer` (2,000-line circular buffer, persistent stdin/stdout/stderr pipes, cross-OS shell profile resolution, Folder Jail, CommandGuard) supporting `run_in_terminal` (`{ session_id }`) and `terminal_session` (`list`/`read`/`stop` SIGINT keeping session open/`close`), wired across `ToolRegistry`, `BridgeRunner`, `ApiAgent`, `CommandApprovalModal`, and app/workspace cleanup.
+  - Built `buildAttachFileScript()` & `resolveAttachmentType()` in `src/core/dom-scripts.ts` (`DataTransfer` paste/drop + `<input type="file">` fallback + DOM confirmation) and `attachFileToTarget()` in `BridgeRunner` (jailed TXT/PNG/JPEG/WebP/GIF/PDF <= 20 MB).
+  - Added automatic `.txt` overflow attachment fallback (`overflow-init.txt` / `overflow-result.txt` in `.elixir-forge/cache/`) in `BridgeRunner.sendPrompt()` when prompts exceed `adapter.maxInputChars` (default 25,000 chars).
+  - Added `tests/terminal-sessions.test.ts` and `DataTransfer` attachment tests in `tests/dom-scripts.test.ts` (47/47 tests pass across 26 suites).
+- **Cross-Deps Impacted:** `07-terminal-safety` (`TerminalSessionManager`), `04-web-tab-bridge` (`SiteAdapter.maxInputChars`, `buildAttachFileScript`, `BridgeRunner`), `v2.1-tool-engine` (`run_in_terminal`, `terminal_session`, `attach_file`, `TOOLS_APPROVE_EXECUTE` `callName`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 47/47 in ~600ms, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Build v2.3 — External MCP Client (`src/core/mcp-client.ts` + `userData/mcp.json` UI) and Skills Loader (`src/core/skills-loader.ts`).
+
 ### 2026-12-26 | Gemini (via webcode) | Section(s): 04, 06, v2 (v2.1 Unified Tool Engine Wiring Complete)
 - **Files:** `src/main/tool-runtime.ts`, `src/main/ipc/terminal.ts`, `src/main/index.ts`, `src/main/tabs/bridge-runner.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `src/shared/ipc.ts`, `src/renderer/src/App.tsx`, `src/renderer/src/components/StagingPane.tsx`, `tests/api-agent.test.ts`, `docs/*`
 - **Summary:**

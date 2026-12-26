@@ -21,13 +21,16 @@ import {
   type ProviderPublicDto,
   type SaveProviderInputDto
 } from '@shared/ipc'
+import { getSharedMcpManager } from './mcp'
 import { getSharedMemoryStore } from './memory'
 import { getSharedCheckpointStore, getSharedStagingQueue } from './staging'
 import { getActiveWorkspaceRoot } from './workspace'
 import {
   getEditExecutionMode,
   getSharedToolRegistry,
-  runSafeWorkspaceCommand
+  manageTerminalSession,
+  runSafeWorkspaceCommand,
+  runTerminalSessionCommand
 } from '../tool-runtime'
 
 interface StoredProviderRecord {
@@ -318,6 +321,9 @@ export function registerProviderIpcHandlers(): void {
           memory: getSharedMemoryStore(),
           editMode: getEditExecutionMode(),
           executeCommand: rootDir ? (args) => runSafeWorkspaceCommand(rootDir, args) : undefined,
+          runInTerminal: rootDir ? (args) => runTerminalSessionCommand(rootDir, args) : undefined,
+          terminalSession: rootDir ? (args) => manageTerminalSession(args) : undefined,
+          isMcpApprovalRequired: (fullName) => getSharedMcpManager().isToolApprovalRequired(fullName),
           onEvent: (ev) => {
             if (!event.sender.isDestroyed()) {
               event.sender.send(IPC_CHANNELS.PROVIDERS_AGENT_EVENT, { ...ev, runId })
