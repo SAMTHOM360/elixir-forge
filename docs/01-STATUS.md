@@ -3,9 +3,9 @@
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-28
-- **Last Working State:** v3 Milestone 2B Infrastructure Checkpointed on `exp/native-ua-google-login` (`typecheck` PASS, `npm test` 61/61 PASS across 29 suites, `build` clean). Added `src/core/ghost-cdp.ts`, CDP WebSocket helpers in `cdp-bridge.ts`, `GhostCdpManager` (`--headless=new`, `Chrome Login` + `Resume Ghost` session cookie handoff, `HeadlessChrome` UA override, `before-quit` cleanup), silent Playground routing in `BridgeRunner`, `ghost:*` IPC/preload bridge, UI controls/banners, and `tests/ghost-cdp.test.ts`. Live smoke test confirmed cookie sync + prompt injection + capture work, while Google AI Studio still returns `[7, Permission denied]` under `--headless=new` (`--ozone-platform=headless --use-gl=disabled`).
+- **Last Working State:** v3 Milestone 2B Complete & **Live Verified on Ubuntu 22** on `exp/native-ua-google-login` (`typecheck` PASS, `npm test` 61/61 PASS across 29 suites, `build` clean). Ghost `--headless=new` Chrome with SwiftShader WebGL, clean launch-time `--user-agent`, `1280x900` screen metrics, `Chrome Login` + `Resume Ghost` live cookie handoff, SPA input-hydration wait, and brief hydration retry passes Google AI Studio BotGuard (`[7]` eliminated, zero taskbar icon, live reply rendered in Unified Chat in 5.1s).
 - **Active Task:** v3 Unified Chat & Theme Roadmap (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, branch `exp/native-ua-google-login`).
-- **Next Immediate Step:** Resolve `--headless=new` BotGuard `[7]` (test SwiftShader WebGL in `--headless=new` or pivot Ghost Chrome to non-headless Xvfb / hidden-window Chrome) to finish Milestone 2B, then proceed to `2C`.
+- **Next Immediate Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 2C — Per-Backend Model, Thinking / Effort & Temperature Controls**.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

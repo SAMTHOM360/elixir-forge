@@ -315,6 +315,21 @@ export class BridgeRunner {
           // Page may still be navigating; retry until ready.
         }
       }
+    } else if (!res?.ok && /Input element not found/i.test(res?.reason || '')) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await new Promise((r) => setTimeout(r, 900))
+        try {
+          res = await this.evalTarget<{
+            ok: boolean
+            sent: boolean
+            reason?: string
+            currentHref?: string
+          }>(input.target, script)
+          if (res?.ok) break
+        } catch {
+          // Page may still be hydrating; retry briefly.
+        }
+      }
     }
 
     return {

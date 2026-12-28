@@ -3,10 +3,10 @@
 > **How AIs Use This Doc:** Check the **Progress Tracker** below first. Complete **only the next unchecked milestone** (unless told otherwise), check off completed boxes here + update `Current Milestone` & `Last Handoff Note`, verify `npm run typecheck && npm test && npm run build`, and wait for user review before committing.
 
 ## Live Progress Tracker
-- **Current Milestone:** `[~]` **2B — Scenario A: Ghost Headless Chrome + Cookie Sync** (Infra & Chrome Login/Resume Ghost Complete; `--headless=new` BotGuard `[7]` Fix Pending)
-- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[x] 2A (Unified Chat Window)` -> `[~] 2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `[ ] 2C (Model, Thinking/Effort & Temperature Controls)`
-- **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, Milestone 1, Milestone 2A, and Milestone 2B WIP.
-- **Last Handoff Note:** Milestone 2B infrastructure checkpointed (`typecheck`, `npm test` 61/61, `build` clean). Added pure-TS `src/core/ghost-cdp.ts`, CDP WebSocket helpers in `cdp-bridge.ts`, `GhostCdpManager` (`--headless=new`, per-account profile isolation, `before-quit` cleanup, `Chrome Login` + `Resume Ghost` session cookie handoff, `HeadlessChrome` UA override), silent Playground routing in `BridgeRunner`, `ghost:*` IPC + UI controls, and `tests/ghost-cdp.test.ts`. Live smoke test confirmed cookie sync + prompt injection + capture work, but AI Studio BotGuard still returns `Permission denied` (`[7]`) under `--headless=new` (`--ozone-platform=headless --use-gl=disabled`). Next: test SwiftShader WebGL in `--headless=new` or pivot Ghost Chrome to non-headless hidden/Xvfb Chrome.
+- **Current Milestone:** `[ ]` **2C — Per-Backend Model, Thinking / Effort & Temperature Controls** (Milestone 2B Complete & Live Verified!)
+- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[x] 2A (Unified Chat Window)` -> `[x] 2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `[ ] 2C (Model, Thinking/Effort & Temperature Controls)`
+- **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, Milestone 1, Milestone 2A, and Milestone 2B.
+- **Last Handoff Note:** Milestone 2B complete & **live verified on Ubuntu 22** (zero taskbar icon, zero `[7, Permission denied]`, AI Studio replied `Hello! How can I help you with your workspace today?` in 5.1s directly inside Unified Chat). Added SwiftShader WebGL flags, launch-time clean `--user-agent` (`resolveCleanChromeUserAgent`), `1280x900` screen metrics (`applyCleanScreenMetrics`), `Chrome Login` + `Resume Ghost` live cookie handoff, SPA input-hydration wait in `GhostCdpManager.runSync`, and brief hydration retry in `BridgeRunner.sendPrompt`. Next: Milestone 2C.
 
 ---
 
@@ -58,7 +58,7 @@ Render in the Unified Chat header/composer bar with 3 clear sections, each havin
 
 ---
 
-## Milestone 2B — Scenario A: Ghost Headless Chrome + Cookie Sync (`[~]` In Progress — `--headless=new` BotGuard `[7]` Fix Pending)
+## Milestone 2B — Scenario A: Ghost Headless Chrome + Cookie Sync (`[x]` Complete — Live Verified on Ubuntu 22)
 Solve Google AI Studio's embedded `[7, "The caller does not have permission"]` RPC block *without* leaving an ugly extra Chrome window on the OS taskbar/dock.
 
 ### Architecture
@@ -71,7 +71,7 @@ Solve Google AI Studio's embedded `[7, "The caller does not have permission"]` R
 - [x] Add `GhostCdpManager` in `src/main/tabs/` managing background `--headless=new` Chrome lifecycle, clean shutdown on `before-quit`, and per-account profile isolation.
 - [x] Implement Electron partition → CDP `Storage.setCookies` cookie sync helper + "Re-sync / Login" fallback if session expires or triggers verification.
 - [x] Wire `Playgrounds` (`AI Studio 1`, `AI Studio 2`, ...) in Unified Chat to run silently via `GhostCdpManager` + `BridgeRunner`.
-- [~] Add unit tests for cookie serialization/filtering & ghost target state handling (`tests/ghost-cdp.test.ts` 8/8 PASS; live AI Studio `GenerateContent` still hits `[7, Permission denied]` under `--headless=new` — needs WebGL/Xvfb/hidden-window fix).
+- [x] Add unit tests for cookie serialization/filtering & ghost target state handling (`tests/ghost-cdp.test.ts` 8/8 PASS; live AI Studio `GenerateContent` verified end-to-end on Ubuntu 22 without `[7, permission denied]` and with zero taskbar icon).
 - [x] Verify `npm run typecheck && npm test && npm run build`.
 
 ---

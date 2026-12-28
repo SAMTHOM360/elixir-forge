@@ -1,5 +1,8 @@
-import { spawn } from 'node:child_process'
-import { access } from 'node:fs/promises'
+import { execFile, spawn } from 'node:child_process'
+import { access, readdir } from 'node:fs/promises'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
 import net from 'node:net'
 import path from 'node:path'
 import { sanitizeHeadlessUserAgent, type CdpCookieParam } from '@core/ghost-cdp'
@@ -376,6 +379,62 @@ export async function applyCleanChromeUserAgentOverride(
     },
     timeoutMs
   ).catch(() => {}) // Non-fatal if target rejects metadata
+}
+
+const cachedUaByExe = new Map<string, string>()
+
+/** Resolves a genuine desktop Chrome User-Agent matching the installed Chrome major version. */
+export async function resolveCleanChromeUserAgent(executable: string): Promise<string | null> {
+  const cached = cachedUaByExe.get(executable)
+  if (cached) return cached
+
+  let major: string | null = null
+  try {
+    if (process.platform === 'win32') {
+      const entries = await readdir(path.dirname(executable))
+      const verDir = entries.find((e) => /^\d+\.\d+\.\d+\.\d+$/.test(e))
+      if (verDir) major = verDir.split('.')[0]
+    } else {
+      const { stdout } = await execFileAsync(executable, ['--version'], { timeout: 2500 })
+      const m = stdout.match(/(\d+)\.\d+\.\d+\.\d+/)
+      if (m) major = m[1]
+    }
+  } catch {
+    // Fall back to CDP Browser.getVersion override after spawn.
+  }
+
+  if (!major) return null
+  const osToken =
+    process.platform === 'win32'
+      ? 'Windows NT 10.0; Win64; x64'
+      : process.platform === 'darwin'
+        ? 'Macintosh; Intel Mac OS X 10_15_7'
+        : 'X11; Linux x86_64'
+  const ua = `Mozilla/5.0 (${osToken}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`
+  cachedUaByExe.set(executable, ua)
+  return ua
+}
+
+/** Sets realistic desktop screen dimensions so headless pages do not expose 800x600. */
+export async function applyCleanScreenMetrics(
+  wsUrl: string,
+  width = 1280,
+  height = 900,
+  timeoutMs = 5000
+): Promise<void> {
+  await sendCdpCommand(
+    wsUrl,
+    'Emulation.setDeviceMetricsOverride',
+    {
+      width,
+      height,
+      screenWidth: width,
+      screenHeight: height,
+      deviceScaleFactor: 1,
+      mobile: false
+    },
+    timeoutMs
+  ).catch(() => {})
 }
 
 /** Navigates a CDP page target to the given URL. */

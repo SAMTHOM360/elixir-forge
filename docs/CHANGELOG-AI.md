@@ -12,6 +12,17 @@
 
 ---
 
+### 2026-12-28 | Gemini (via webcode) | Section(s): 04, v3 Milestone 2B Complete (BotGuard [7] Solved in Ghost Headless Chrome)
+- **Files:** `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `src/main/tabs/bridge-runner.ts`, `docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
+- **Summary:**
+  - Enabled SwiftShader WebGL inside `--headless=new` (`--use-gl=angle`, `--use-angle=swiftshader`, `--enable-webgl`, `--enable-unsafe-swiftshader`, `--ignore-gpu-blocklist`) — eliminates Google AI Studio BotGuard `[7, Permission denied]` without Xvfb or any visible Chrome window.
+  - Added cross-OS `resolveCleanChromeUserAgent()` (launch-time `--user-agent` without `HeadlessChrome` across iframes/workers) and `applyCleanScreenMetrics()` (`1280x900` via CDP + `--ozone-override-screen-size=1280,900`).
+  - Hardened SPA hydration timing: `GhostCdpManager.runSync()` waits until `hasInput` is mounted before marking `Ghost Ready`, and `BridgeRunner.sendPrompt()` retries up to 3x on transient `Input element not found`.
+  - **Live Verified on Ubuntu 22:** AI Studio replied cleanly (`Hello! How can I help you with your workspace today?` in 5.1s) directly in Unified Chat with zero taskbar icon and zero `[7, Permission denied]`.
+- **Cross-Deps Impacted:** None (internal implementation in `cdp-bridge.ts`, `ghost-cdp-manager.ts`, `bridge-runner.ts`).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 61/61, `build` clean, live AI Studio reply verified) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 2C — Per-Backend Model, Thinking / Effort & Temperature Controls**.
+
 ### 2026-12-28 | Gemini (via webcode) | Section(s): 04, v3 Milestone 2B WIP (Ghost Headless Chrome + Cookie Sync + Chrome Login)
 - **Files:** `src/core/ghost-cdp.ts`, `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `src/main/tabs/tab-manager.ts`, `src/main/tabs/bridge-runner.ts`, `src/main/ipc/tabs.ts`, `src/main/index.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/hooks/useBridgeTabs.ts`, `src/renderer/src/components/ProvidersDropdown.tsx`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/renderer/src/App.tsx`, `tests/ghost-cdp.test.ts`, `docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, `docs/01-STATUS.md`, `docs/03-DEPENDENCIES.md`, `docs/CHANGELOG-AI.md`
 - **Summary:**

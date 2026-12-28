@@ -14,6 +14,7 @@ import {
 } from '@core/ghost-cdp'
 import {
   applyCleanChromeUserAgentOverride,
+  applyCleanScreenMetrics,
   createCdpTarget,
   detectSystemChromeExecutable,
   evalInCdpTarget,
@@ -21,6 +22,7 @@ import {
   getCdpCookies,
   listCdpTargets,
   navigateCdpTarget,
+  resolveCleanChromeUserAgent,
   setCdpCookies
 } from './cdp-bridge'
 
@@ -170,28 +172,34 @@ export class GhostCdpManager {
     const profileDir = this.getProfileDir(input.accountId)
     await mkdir(profileDir, { recursive: true })
     const port = await findFreeLoopbackPort()
+    const cleanUa = await resolveCleanChromeUserAgent(executable)
 
-    const child = spawn(
-      executable,
-      [
-        '--headless=new',
-        '--remote-debugging-address=127.0.0.1',
-        `--remote-debugging-port=${port}`,
-        `--user-data-dir=${profileDir}`,
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-background-timer-throttling',
-        '--disable-renderer-backgrounding',
-        '--disable-backgrounding-occluded-windows',
-        '--disable-blink-features=AutomationControlled',
-        '--window-size=1280,900',
-        'about:blank'
-      ],
-      {
-        stdio: 'ignore',
-        windowsHide: true
-      }
-    )
+    const args = [
+      '--headless=new',
+      '--remote-debugging-address=127.0.0.1',
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profileDir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-blink-features=AutomationControlled',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-webgl',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+      '--ozone-override-screen-size=1280,900',
+      '--window-size=1280,900',
+      ...(cleanUa ? [`--user-agent=${cleanUa}`] : []),
+      'about:blank'
+    ]
+
+    const child = spawn(executable, args, {
+      stdio: 'ignore',
+      windowsHide: true
+    })
 
     const proc: ManagedGhostProcess = { port, child, profileDir }
     this.processes.set(input.accountId, proc)
@@ -276,6 +284,7 @@ export class GhostCdpManager {
       }
 
       await applyCleanChromeUserAgentOverride(target.webSocketDebuggerUrl)
+      await applyCleanScreenMetrics(target.webSocketDebuggerUrl, 1280, 900)
 
       if (cookiesToPush.length > 0) {
         await setCdpCookies(target.webSocketDebuggerUrl, cookiesToPush)
@@ -283,20 +292,24 @@ export class GhostCdpManager {
 
       await navigateCdpTarget(target.webSocketDebuggerUrl, input.targetUrl)
 
-      // Give the target page time to finish passive SSO redirects back to the playground.
+      // Give the target page time to finish passive SSO redirects and SPA input hydration.
       let finalUrl = input.targetUrl
-      for (let attempt = 0; attempt < 14; attempt += 1) {
+      for (let attempt = 0; attempt < 20; attempt += 1) {
         await sleep(500)
         try {
-          const probe = await evalInCdpTarget<{ href: string; readyState: string }>(
+          const probe = await evalInCdpTarget<{
+            href: string
+            readyState: string
+            hasInput: boolean
+          }>(
             target.webSocketDebuggerUrl,
-            `({ href: location.href, readyState: document.readyState })`,
+            `({ href: location.href, readyState: document.readyState, hasInput: Boolean(document.querySelector('textarea, [role="textbox"], [contenteditable]:not([contenteditable="false"])')) })`,
             3000
           )
           if (probe?.href && probe.href !== 'about:blank') {
             finalUrl = probe.href
             const isAuthHop = detectAuthRedirectUrl(probe.href, input.targetUrl)
-            if (!isAuthHop && (probe.readyState === 'complete' || probe.readyState === 'interactive')) {
+            if (!isAuthHop && probe.readyState === 'complete' && probe.hasInput) {
               break
             }
             if (isAuthHop && probe.readyState === 'complete' && attempt >= 6) {
