@@ -3,14 +3,14 @@
 > **How AIs Use This Doc:** Check the **Progress Tracker** below first. Complete **only the next unchecked milestone** (unless told otherwise), check off completed boxes here + update `Current Milestone` & `Last Handoff Note`, verify `npm run typecheck && npm test && npm run build`, and wait for user review before committing.
 
 ## Live Progress Tracker
-- **Current Milestone:** `[ ]` **1 — Theme System & VS Code-Style Menu Bar** (Next to start)
-- **Overall Sequence:** `1 (Themes + Menu Bar)` -> `2A (Unified Chat Window)` -> `2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `2C (Model, Thinking/Effort & Temperature Controls)`
-- **Branch Note:** Experimental fixes on `exp/native-ua-google-login` (`init-prompt.ts` 3-backtick fix, native Electron UA in `tab-manager.ts`, `F12` DevTools shortcut) should be kept/carried into v3 work.
-- **Last Handoff Note:** Spec created from live screenshots (`AI Studio`, `ChatGPT`, `Claude`) and user architecture requirements. Ready for Milestone 1.
+- **Current Milestone:** `[ ]` **2A — Single Unified Chat Window** (Milestone 1 Complete!)
+- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[ ] 2A (Unified Chat Window)` -> `[ ] 2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `[ ] 2C (Model, Thinking/Effort & Temperature Controls)`
+- **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, and Milestone 1.
+- **Last Handoff Note:** Milestone 1 done (`typecheck`, `npm test` 53/53, `build` clean). Added 4 persistent themes (`Midnight Cobalt`, `Obsidian`, `Void OLED`, `Arctic Frost`), synced Monaco themes & `WebContentsView` bg color (`tabs:set-background`), `MenuBar.tsx` (`File | Edit | View (Theme ▸) | Terminal | Help (About)`), `tabs:toggle-devtools`, and `AboutModal.tsx`, all gated in `showingOverlay`.
 
 ---
 
-## Milestone 1 — Theme System & VS Code-Style Menu Bar (`[ ]` Not Started)
+## Milestone 1 — Theme System & VS Code-Style Menu Bar (`[x]` Complete)
 Replace hardcoded dark colors (`text-slate-*`, `#0b0e14`, fixed indigo accents) with semantic theme tokens, add a persistent Theme Switcher, and introduce a sleek VS Code–style top menu bar (`File`, `Edit`, `View`, `Terminal`, `Help`).
 
 ### Required 4 Themes
@@ -28,11 +28,11 @@ Render cleanly in the top header bar (keeping existing `API Router`, `MCP & Skil
 - **`Help`:** **About ElixirForge** (opens clean About modal showing app version, Electron/Node/Chromium/platform info, `webcode` MIT attribution, and MIT License)
 
 ### Milestone 1 Checklist
-- [ ] Define full semantic CSS variables in `src/renderer/src/index.css` (`--forge-bg`, `--forge-panel`, `--forge-elevated`, `--forge-border`, `--forge-text`, `--forge-text-muted`, `--forge-accent`, `--forge-accent-soft`, `--forge-success`, `--forge-warn`, `--forge-danger`, `--forge-info`) via `[data-theme="..."]`.
-- [ ] Sync Monaco editor themes in `src/renderer/src/components/monaco-setup.ts` (`elixir-midnight-cobalt` / `elixir-obsidian` / `elixir-void-oled` / `elixir-arctic-frost`) so `MonacoCodeEditor` and `MonacoDiffPane` follow the active theme.
-- [ ] Update `WebContentsView` background color & core components (`App.tsx`, panes, modals, `BridgeComposer`, `ApiChatPane`, `StagingPane`, `WorkspacePane`, `TerminalPane`) to use semantic theme tokens (check contrast across alerts, badges, diffs, and highlight states in all 4 themes).
-- [ ] Build the VS Code–style `File | Edit | View (Theme ▸) | Terminal | Help (About)` menu bar + `AboutModal.tsx`, gating open menus and `AboutModal` in `showingOverlay` and persisting theme selection across restarts.
-- [ ] Verify `npm run typecheck && npm test && npm run build`.
+- [x] Define full semantic CSS variables in `src/renderer/src/index.css` (`--forge-bg`, `--forge-panel`, `--forge-elevated`, `--forge-border`, `--forge-text`, `--forge-text-muted`, `--forge-accent`, `--forge-accent-soft`, `--forge-success`, `--forge-warn`, `--forge-danger`, `--forge-info`) via `[data-theme="..."]`.
+- [x] Sync Monaco editor themes in `src/renderer/src/components/monaco-setup.ts` (`elixir-midnight-cobalt` / `elixir-obsidian` / `elixir-void-oled` / `elixir-arctic-frost`) so `MonacoCodeEditor` and `MonacoDiffPane` follow the active theme.
+- [x] Update `WebContentsView` background color (`tabs:set-background`) & core components + `Arctic Frost` light-mode compatibility rules in `index.css` so alerts, badges, diffs, and highlight states remain readable across all 4 themes.
+- [x] Build the VS Code–style `File | Edit | View (Theme ▸) | Terminal | Help (About)` menu bar + `AboutModal.tsx`, gating open menus and `AboutModal` in `showingOverlay` and persisting theme selection across restarts.
+- [x] Verify `npm run typecheck && npm test && npm run build`.
 
 ---
 

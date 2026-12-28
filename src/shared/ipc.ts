@@ -23,6 +23,8 @@ export const IPC_CHANNELS = {
   TABS_NAV_FORWARD: 'tabs:nav-forward',
   TABS_SET_VIEWPORT: 'tabs:set-viewport',
   TABS_OPEN_EXTERNAL: 'tabs:open-external',
+  TABS_TOGGLE_DEVTOOLS: 'tabs:toggle-devtools',
+  TABS_SET_BACKGROUND: 'tabs:set-background',
   TABS_STATE_CHANGED: 'tabs:state-changed',
   CDP_LAUNCH_CHROME: 'cdp:launch-chrome',
   CDP_LIST_TARGETS: 'cdp:list-targets',
@@ -615,6 +617,8 @@ export interface ElixirApi {
   navForwardTab: (tabId: string) => Promise<void>
   setTabViewport: (bounds: TabViewportBoundsDto) => Promise<void>
   openTabExternal: (tabId: string) => Promise<void>
+  toggleTabDevTools: (tabId?: string) => Promise<void>
+  setTabBackground: (hexColor: string) => Promise<void>
   onTabsStateChanged: (listener: (snapshot: TabsSnapshotDto) => void) => () => void
   launchCdpChrome: (initialUrl?: string, port?: number) => Promise<{ executable: string; port: number }>
   listCdpTargets: (port?: number) => Promise<CdpTargetDto[]>

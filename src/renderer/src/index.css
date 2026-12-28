@@ -1,11 +1,91 @@
 @import "tailwindcss";
 
 @theme {
-  --color-forge-bg: #0b0e14;
-  --color-forge-panel: #10151f;
-  --color-forge-elevated: #161d2b;
-  --color-forge-border: #202a3d;
-  --color-forge-accent: #7c8cff;
+  --color-forge-bg: var(--forge-bg);
+  --color-forge-panel: var(--forge-panel);
+  --color-forge-elevated: var(--forge-elevated);
+  --color-forge-border: var(--forge-border);
+  --color-forge-text: var(--forge-text);
+  --color-forge-muted: var(--forge-text-muted);
+  --color-forge-accent: var(--forge-accent);
+  --color-forge-accent-soft: var(--forge-accent-soft);
+  --color-forge-success: var(--forge-success);
+  --color-forge-warn: var(--forge-warn);
+  --color-forge-danger: var(--forge-danger);
+  --color-forge-info: var(--forge-info);
+}
+
+:root,
+[data-theme="midnight-cobalt"] {
+  --forge-bg: #0b0e14;
+  --forge-panel: #10151f;
+  --forge-elevated: #161d2b;
+  --forge-border: #202a3d;
+  --forge-text: #e2e8f0;
+  --forge-text-muted: #94a3b8;
+  --forge-accent: #7c8cff;
+  --forge-accent-soft: rgba(124, 140, 255, 0.16);
+  --forge-success: #34d399;
+  --forge-warn: #fbbf24;
+  --forge-danger: #fb7185;
+  --forge-info: #22d3ee;
+  --forge-code-bg: #0b0e14;
+  --forge-scrollbar: #29354d;
+  color-scheme: dark;
+}
+
+[data-theme="obsidian"] {
+  --forge-bg: #09090b;
+  --forge-panel: #111114;
+  --forge-elevated: #18181c;
+  --forge-border: #26262c;
+  --forge-text: #f4f4f5;
+  --forge-text-muted: #a1a1aa;
+  --forge-accent: #8b5cf6;
+  --forge-accent-soft: rgba(139, 92, 246, 0.18);
+  --forge-success: #4ade80;
+  --forge-warn: #fbbf24;
+  --forge-danger: #f87171;
+  --forge-info: #38bdf8;
+  --forge-code-bg: #09090b;
+  --forge-scrollbar: #3f3f46;
+  color-scheme: dark;
+}
+
+[data-theme="void-oled"] {
+  --forge-bg: #000000;
+  --forge-panel: #060608;
+  --forge-elevated: #0f0f13;
+  --forge-border: #1e1e26;
+  --forge-text: #f8fafc;
+  --forge-text-muted: #a1a1aa;
+  --forge-accent: #60a5fa;
+  --forge-accent-soft: rgba(96, 165, 250, 0.18);
+  --forge-success: #34d399;
+  --forge-warn: #fcd34d;
+  --forge-danger: #fb7185;
+  --forge-info: #22d3ee;
+  --forge-code-bg: #000000;
+  --forge-scrollbar: #27272a;
+  color-scheme: dark;
+}
+
+[data-theme="arctic-frost"] {
+  --forge-bg: #f4f6fb;
+  --forge-panel: #ffffff;
+  --forge-elevated: #e9edf5;
+  --forge-border: #d4dce8;
+  --forge-text: #0f172a;
+  --forge-text-muted: #475569;
+  --forge-accent: #4f46e5;
+  --forge-accent-soft: rgba(79, 70, 229, 0.12);
+  --forge-success: #047857;
+  --forge-warn: #b45309;
+  --forge-danger: #be123c;
+  --forge-info: #0e7490;
+  --forge-code-bg: #f8fafc;
+  --forge-scrollbar: #cbd5e1;
+  color-scheme: light;
 }
 
 html,
@@ -15,19 +95,76 @@ body,
   width: 100%;
   margin: 0;
   overflow: hidden;
-  background-color: var(--color-forge-bg);
+  background-color: var(--forge-bg);
+  color: var(--forge-text);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #29354d transparent;
+  scrollbar-color: var(--forge-scrollbar) transparent;
+}
+
+/* Readability compatibility for existing slate/accent utility classes in Arctic Frost light mode */
+[data-theme="arctic-frost"] .bg-\[\#0b0e14\] {
+  background-color: var(--forge-code-bg);
+}
+[data-theme="arctic-frost"] .text-slate-100,
+[data-theme="arctic-frost"] .text-slate-200 {
+  color: #0f172a;
+}
+[data-theme="arctic-frost"] .text-slate-300 {
+  color: #1e293b;
+}
+[data-theme="arctic-frost"] .text-slate-400 {
+  color: #475569;
+}
+[data-theme="arctic-frost"] .text-slate-500 {
+  color: #64748b;
+}
+[data-theme="arctic-frost"] .text-indigo-100,
+[data-theme="arctic-frost"] .text-indigo-200,
+[data-theme="arctic-frost"] .text-indigo-300 {
+  color: #3730a3;
+}
+[data-theme="arctic-frost"] .text-emerald-200,
+[data-theme="arctic-frost"] .text-emerald-300,
+[data-theme="arctic-frost"] .text-emerald-400 {
+  color: #047857;
+}
+[data-theme="arctic-frost"] .text-amber-200,
+[data-theme="arctic-frost"] .text-amber-300 {
+  color: #b45309;
+}
+[data-theme="arctic-frost"] .text-rose-200,
+[data-theme="arctic-frost"] .text-rose-300 {
+  color: #be123c;
+}
+[data-theme="arctic-frost"] .text-cyan-200,
+[data-theme="arctic-frost"] .text-cyan-300 {
+  color: #0e7490;
+}
+[data-theme="arctic-frost"] .hover\:text-white:hover {
+  color: #0f172a;
+}
+[data-theme="arctic-frost"] .hover\:text-slate-100:hover,
+[data-theme="arctic-frost"] .hover\:text-slate-200:hover {
+  color: #0f172a;
+}
+[data-theme="arctic-frost"] .placeholder\:text-slate-500::placeholder {
+  color: #64748b;
+}
+[data-theme="arctic-frost"] .bg-black\/70 {
+  background-color: rgba(15, 23, 42, 0.35);
+}
+[data-theme="arctic-frost"] .shadow-black\/60 {
+  --tw-shadow-color: rgba(15, 23, 42, 0.14);
 }
 
 .elixir-context-line {
-  background-color: rgba(99, 102, 241, 0.12);
+  background-color: var(--forge-accent-soft);
 }
 
 .elixir-context-gutter {
-  border-left: 2px solid rgba(129, 140, 248, 0.85);
+  border-left: 2px solid var(--forge-accent);
 }

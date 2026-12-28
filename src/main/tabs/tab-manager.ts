@@ -48,6 +48,7 @@ export class TabManager {
   private adapterIssues: Array<{ file: string; error: string }> = []
   private activeTabId: string | null = null
   private viewport: TabViewportBoundsDto = { x: 0, y: 0, width: 0, height: 0, visible: false }
+  private backgroundColor = '#0b0e14'
   private initialized = false
 
   constructor(getWindow: () => BrowserWindow | null) {
@@ -257,7 +258,7 @@ export class TabManager {
         sandbox: true
       }
     })
-    view.setBackgroundColor('#0b0e14')
+    view.setBackgroundColor(this.backgroundColor)
 
     const wc = view.webContents
 
@@ -529,6 +530,27 @@ export class TabManager {
     const target = entry.currentUrl || entry.adapter.url
     if (target.startsWith('https://') || target.startsWith('http://')) {
       await shell.openExternal(target)
+    }
+  }
+
+  async toggleDevTools(tabId?: string): Promise<void> {
+    await this.ensureInitialized()
+    const id = tabId ?? this.activeTabId
+    if (!id) return
+    const entry = this.entries.get(id)
+    const wc = entry?.view?.webContents
+    if (!wc || wc.isDestroyed()) return
+    if (wc.isDevToolsOpened()) wc.closeDevTools()
+    else wc.openDevTools({ mode: 'detach' })
+  }
+
+  setBackgroundColor(hexColor: string): void {
+    if (!/^#[0-9a-f]{6}$/i.test(hexColor)) return
+    this.backgroundColor = hexColor
+    for (const entry of this.entries.values()) {
+      if (entry.view && !entry.view.webContents.isDestroyed()) {
+        entry.view.setBackgroundColor(hexColor)
+      }
     }
   }
 

@@ -11,6 +11,7 @@ import {
   X
 } from 'lucide-react'
 import type { WorkspaceFileResult } from '@shared/ipc'
+import type { ThemeId } from '../themes'
 import type { EditorContextMenuPayload } from './MonacoCodeEditor'
 
 const MonacoCodeEditor = lazy(() => import('./MonacoCodeEditor'))
@@ -82,6 +83,7 @@ interface FilePreviewPaneProps {
   isInContext: boolean
   scrollToLine: { line: number; nonce: number } | null
   busy?: boolean
+  themeId?: ThemeId
   onAddLineRange: (relPath: string, range: NumericLineRange) => void
   onAddFullFile: (relPath: string) => void
   onRemoveFromContext: (relPath: string) => void
@@ -96,6 +98,7 @@ export default function FilePreviewPane({
   isInContext,
   scrollToLine,
   busy = false,
+  themeId = 'midnight-cobalt',
   onAddLineRange,
   onAddFullFile,
   onRemoveFromContext,
@@ -260,6 +263,7 @@ export default function FilePreviewPane({
           relPath={file.relPath}
           value={draftContent}
           readOnly={file.sensitive}
+          themeId={themeId}
           highlightedRanges={parsedRanges}
           highlightAll={isFullFileInContext}
           scrollToLine={scrollToLine}

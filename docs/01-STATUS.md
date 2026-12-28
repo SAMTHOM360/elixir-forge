@@ -2,10 +2,10 @@
 
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
-- **Last Updated:** 2026-12-26
-- **Last Working State:** v2.4 Complete (`typecheck` PASS, `npm test` 53/53 PASS across 28 suites, `build` clean). Extracted `App.tsx` into 4 modular hooks (`src/renderer/src/hooks/`), upgraded `FilePreviewPane.tsx` to lazy-loaded editable offline Monaco (`MonacoCodeEditor.tsx`) with right-click context selection + `Stage Edit` / `Save + Checkpoint`, expanded `adapters/` to 7 starter platforms (`ai-studio`, `chatgpt`, `claude`, `deepseek`, `gemini`, `glm`, `qwen`) with tuned `maxInputChars`, and added `ApiRouter.suggestHealedSelector()`.
-- **Active Task:** v3 Unified Chat & Theme Roadmap scheduled in `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` (currently on `exp/native-ua-google-login` w/ `init-prompt.ts` 3-backtick fix, native Electron UA in `tab-manager.ts`, and `F12` DevTools shortcut).
-- **Next Immediate Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 1** (4 themes: `Midnight Cobalt`, `Obsidian`, `Void OLED`, `Arctic Frost` + VS Code–style `File | Edit | View (Theme ▸) | Terminal | Help (About)` menu bar), then proceed sequentially through `2A` → `2B` → `2C`.
+- **Last Updated:** 2026-12-28
+- **Last Working State:** v3 Milestone 1 Complete on `exp/native-ua-google-login` (`typecheck` PASS, `npm test` 53/53 PASS across 28 suites, `build` clean). Added 4 persistent themes (`Midnight Cobalt`, `Obsidian`, `Void OLED`, `Arctic Frost`) with semantic CSS tokens, synced Monaco themes & `WebContentsView` bg color (`tabs:set-background`), VS Code–style `MenuBar.tsx` (`File | Edit | View (Theme ▸) | Terminal | Help (About)`), `tabs:toggle-devtools` (`F12`), and `AboutModal.tsx` — all gated inside `showingOverlay`.
+- **Active Task:** v3 Unified Chat & Theme Roadmap (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, branch `exp/native-ua-google-login`).
+- **Next Immediate Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 2A — Single Unified Chat Window** (unified native chat pane + grouped `Web-AI / Playgrounds / API Providers` dropdown), then `2B` → `2C`.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

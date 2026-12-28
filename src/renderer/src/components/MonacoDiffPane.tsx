@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Columns2, GitCompareArrows, Rows3, X } from 'lucide-react'
 import type * as Monaco from 'monaco-editor'
 import type { PendingEditDto } from '@shared/ipc'
-import { detectMonacoLanguage, ensureMonacoSetup } from './monaco-setup'
+import type { ThemeId } from '../themes'
+import { detectMonacoLanguage, ensureMonacoSetup, getMonacoThemeName } from './monaco-setup'
 
 interface MonacoDiffPaneProps {
   edit: PendingEditDto
   busy: boolean
+  themeId?: ThemeId
   onAccept: (id: string) => void
   onReject: (id: string) => void
   onClose: () => void
@@ -15,6 +17,7 @@ interface MonacoDiffPaneProps {
 export default function MonacoDiffPane({
   edit,
   busy,
+  themeId = 'midnight-cobalt',
   onAccept,
   onReject,
   onClose
@@ -34,7 +37,7 @@ export default function MonacoDiffPane({
 
     const monaco = ensureMonacoSetup()
     const diffEditor = monaco.editor.createDiffEditor(container, {
-      theme: 'elixir-dark',
+      theme: getMonacoThemeName(themeId),
       readOnly: true,
       originalEditable: false,
       renderSideBySide: true,
@@ -65,6 +68,12 @@ export default function MonacoDiffPane({
   useEffect(() => {
     editorRef.current?.updateOptions({ renderSideBySide: sideBySide })
   }, [sideBySide])
+
+  // Keep Monaco theme synced when active ElixirForge theme changes.
+  useEffect(() => {
+    const monaco = ensureMonacoSetup()
+    monaco.editor.setTheme(getMonacoThemeName(themeId))
+  }, [themeId])
 
   // Swap models cleanly when the selected pending edit changes.
   useEffect(() => {

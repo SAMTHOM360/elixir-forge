@@ -1,7 +1,12 @@
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import { getThemeDefinition, type ThemeId } from '../themes'
 
 let initialized = false
+
+export function getMonacoThemeName(themeId: ThemeId = 'midnight-cobalt'): string {
+  return getThemeDefinition(themeId).monacoTheme
+}
 
 export function ensureMonacoSetup(): typeof monaco {
   if (!initialized) {
@@ -14,7 +19,7 @@ export function ensureMonacoSetup(): typeof monaco {
       getWorker: () => new EditorWorker()
     }
 
-    monaco.editor.defineTheme('elixir-dark', {
+    monaco.editor.defineTheme('elixir-midnight-cobalt', {
       base: 'vs-dark',
       inherit: true,
       rules: [],
@@ -31,6 +36,66 @@ export function ensureMonacoSetup(): typeof monaco {
         'diffEditor.diagonalFill': '#202a3d66',
         'scrollbarSlider.background': '#29354d80',
         'scrollbarSlider.hoverBackground': '#3b4b6b99'
+      }
+    })
+
+    monaco.editor.defineTheme('elixir-obsidian', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [],
+      colors: {
+        'editor.background': '#09090b',
+        'editorGutter.background': '#0d0d10',
+        'editorLineNumber.foreground': '#52525b',
+        'editorLineNumber.activeForeground': '#a1a1aa',
+        'editor.lineHighlightBackground': '#18181c99',
+        'diffEditor.insertedTextBackground': '#22c55e24',
+        'diffEditor.removedTextBackground': '#ef444424',
+        'diffEditor.insertedLineBackground': '#22c55e16',
+        'diffEditor.removedLineBackground': '#ef444416',
+        'diffEditor.diagonalFill': '#26262c66',
+        'scrollbarSlider.background': '#3f3f4680',
+        'scrollbarSlider.hoverBackground': '#52525b99'
+      }
+    })
+
+    monaco.editor.defineTheme('elixir-void-oled', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [],
+      colors: {
+        'editor.background': '#000000',
+        'editorGutter.background': '#040406',
+        'editorLineNumber.foreground': '#52525b',
+        'editorLineNumber.activeForeground': '#d4d4d8',
+        'editor.lineHighlightBackground': '#0f0f1399',
+        'diffEditor.insertedTextBackground': '#10b98126',
+        'diffEditor.removedTextBackground': '#f43f5e26',
+        'diffEditor.insertedLineBackground': '#10b98118',
+        'diffEditor.removedLineBackground': '#f43f5e18',
+        'diffEditor.diagonalFill': '#1e1e2666',
+        'scrollbarSlider.background': '#27272a99',
+        'scrollbarSlider.hoverBackground': '#3f3f46b3'
+      }
+    })
+
+    monaco.editor.defineTheme('elixir-arctic-frost', {
+      base: 'vs',
+      inherit: true,
+      rules: [],
+      colors: {
+        'editor.background': '#f8fafc',
+        'editorGutter.background': '#f1f5f9',
+        'editorLineNumber.foreground': '#94a3b8',
+        'editorLineNumber.activeForeground': '#334155',
+        'editor.lineHighlightBackground': '#e2e8f066',
+        'diffEditor.insertedTextBackground': '#10b98126',
+        'diffEditor.removedTextBackground': '#f43f5e26',
+        'diffEditor.insertedLineBackground': '#10b98114',
+        'diffEditor.removedLineBackground': '#f43f5e14',
+        'diffEditor.diagonalFill': '#cbd5e166',
+        'scrollbarSlider.background': '#cbd5e199',
+        'scrollbarSlider.hoverBackground': '#94a3b8b3'
       }
     })
   }

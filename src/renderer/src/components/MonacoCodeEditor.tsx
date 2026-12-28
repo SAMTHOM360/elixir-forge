@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type * as Monaco from 'monaco-editor'
-import { detectMonacoLanguage, ensureMonacoSetup } from './monaco-setup'
+import type { ThemeId } from '../themes'
+import { detectMonacoLanguage, ensureMonacoSetup, getMonacoThemeName } from './monaco-setup'
 
 export interface EditorLineRange {
   start: number
@@ -18,6 +19,7 @@ interface MonacoCodeEditorProps {
   relPath: string
   value: string
   readOnly: boolean
+  themeId?: ThemeId
   highlightedRanges: EditorLineRange[]
   highlightAll: boolean
   scrollToLine: { line: number; nonce: number } | null
@@ -31,6 +33,7 @@ export default function MonacoCodeEditor({
   relPath,
   value,
   readOnly,
+  themeId = 'midnight-cobalt',
   highlightedRanges,
   highlightAll,
   scrollToLine,
@@ -63,7 +66,7 @@ export default function MonacoCodeEditor({
 
     const monaco = ensureMonacoSetup()
     const editor = monaco.editor.create(container, {
-      theme: 'elixir-dark',
+      theme: getMonacoThemeName(themeId),
       readOnly: readOnlyRef.current,
       domReadOnly: readOnlyRef.current,
       contextmenu: false,
@@ -144,6 +147,12 @@ export default function MonacoCodeEditor({
       domReadOnly: readOnly
     })
   }, [readOnly])
+
+  // Keep Monaco theme synced when active ElixirForge theme changes.
+  useEffect(() => {
+    const monaco = ensureMonacoSetup()
+    monaco.editor.setTheme(getMonacoThemeName(themeId))
+  }, [themeId])
 
   // Swap or sync model cleanly when relPath or external value changes.
   useEffect(() => {

@@ -88,6 +88,14 @@ export function registerTabIpcHandlers(tabManager: TabManager): void {
     await tabManager.openExternal(tabId)
   })
 
+  ipcMain.handle(IPC_CHANNELS.TABS_TOGGLE_DEVTOOLS, async (_event, tabId?: string): Promise<void> => {
+    await tabManager.toggleDevTools(tabId)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TABS_SET_BACKGROUND, async (_event, hexColor: string): Promise<void> => {
+    if (typeof hexColor === 'string') tabManager.setBackgroundColor(hexColor)
+  })
+
   ipcMain.handle(
     IPC_CHANNELS.CDP_LAUNCH_CHROME,
     async (

@@ -93,6 +93,10 @@ const api: ElixirApi = {
     ipcRenderer.invoke(IPC_CHANNELS.TABS_SET_VIEWPORT, bounds),
   openTabExternal: (tabId: string): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.TABS_OPEN_EXTERNAL, tabId),
+  toggleTabDevTools: (tabId?: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_TOGGLE_DEVTOOLS, tabId),
+  setTabBackground: (hexColor: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_SET_BACKGROUND, hexColor),
   onTabsStateChanged: (listener: (snapshot: TabsSnapshotDto) => void): (() => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, snapshot: TabsSnapshotDto) => {
       listener(snapshot)

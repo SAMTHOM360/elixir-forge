@@ -18,9 +18,11 @@ import ApiChatPane from './components/ApiChatPane'
 import BridgeComposer from './components/BridgeComposer'
 import CdpAttachModal from './components/CdpAttachModal'
 import CommandApprovalModal from './components/CommandApprovalModal'
+import AboutModal from './components/AboutModal'
 import FilePreviewPane from './components/FilePreviewPane'
 import HandoffModal from './components/HandoffModal'
 import McpModal from './components/McpModal'
+import MenuBar from './components/MenuBar'
 import NewTabModal from './components/NewTabModal'
 import ProvidersModal from './components/ProvidersModal'
 import SharedMemoryPanel from './components/SharedMemoryPanel'
@@ -32,6 +34,7 @@ import { useApiAgentChat } from './hooks/useApiAgentChat'
 import { useBridgeTabs } from './hooks/useBridgeTabs'
 import { useTerminalAndApproval } from './hooks/useTerminalAndApproval'
 import { useWorkspaceStaging } from './hooks/useWorkspaceStaging'
+import { applyThemeToDocument, getThemeDefinition, loadSavedTheme, saveTheme, type ThemeId } from './themes'
 
 const MonacoDiffPane = lazy(() => import('./components/MonacoDiffPane'))
 
@@ -41,7 +44,18 @@ export default function App() {
   const [handoffModalOpen, setHandoffModalOpen] = useState<boolean>(false)
   const [providersModalOpen, setProvidersModalOpen] = useState<boolean>(false)
   const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false)
+  const [aboutModalOpen, setAboutModalOpen] = useState<boolean>(false)
+  const [menuOpen, setMenuOpen] = useState<boolean>(false)
+  const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedTheme())
   const [connectedMcpCount, setConnectedMcpCount] = useState<number>(0)
+
+  const activeTheme = getThemeDefinition(themeId)
+
+  useEffect(() => {
+    const applied = applyThemeToDocument(themeId)
+    saveTheme(themeId)
+    void window.elixir.setTabBackground(applied.bgHex).catch(() => {})
+  }, [themeId])
 
   const showNotice = useCallback((msg: string) => {
     setStatusNotice(msg)
@@ -124,6 +138,8 @@ export default function App() {
       handoffModalOpen ||
       providersModalOpen ||
       mcpModalOpen ||
+      aboutModalOpen ||
+      menuOpen ||
       Boolean(term.pendingApproval)
   )
 
@@ -232,17 +248,35 @@ export default function App() {
   )
 
   return (
-    <div className="flex h-full w-full flex-col bg-forge-bg text-slate-200">
+    <div className="flex h-full w-full flex-col bg-forge-bg text-forge-text">
       {/* Top Header Bar */}
       <header className="flex h-11 shrink-0 items-center justify-between border-b border-forge-border bg-forge-panel px-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/30">
+        <div className="flex items-center gap-2">
+          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-forge-accent-soft text-forge-accent ring-1 ring-forge-border">
             <Sparkles className="h-3.5 w-3.5" />
           </div>
-          <span className="text-sm font-semibold tracking-tight text-slate-100">ElixirForge</span>
-          <span className="rounded bg-forge-elevated px-1.5 py-0.5 text-[10px] font-medium text-slate-400 ring-1 ring-forge-border">
+          <span className="text-sm font-semibold tracking-tight text-forge-text">ElixirForge</span>
+          <span className="rounded bg-forge-elevated px-1.5 py-0.5 text-[10px] font-medium text-forge-muted ring-1 ring-forge-border">
             v{appInfo?.version ?? '0.1.0'}
           </span>
+          <div className="mx-1 h-4 w-px bg-forge-border" />
+          <MenuBar
+            themeId={themeId}
+            hasActiveEditor={Boolean(ws.activeEdit || ws.previewFile)}
+            terminalOpen={term.terminalOpen}
+            onSelectTheme={(id) => {
+              setThemeId(id)
+              showNotice(`Theme: ${getThemeDefinition(id).label}`)
+            }}
+            onOpenFolder={() => void ws.handleOpenFolder()}
+            onRefreshWorkspace={() => void ws.refreshTree()}
+            onCloseOverlayPane={closeCenterOverlays}
+            onToggleDevTools={() => void window.elixir.toggleTabDevTools(bridge.activeTabId ?? undefined)}
+            onToggleTerminal={() => term.setTerminalOpen((prev) => !prev)}
+            onOpenAbout={() => setAboutModalOpen(true)}
+            onExit={() => window.close()}
+            onOpenChange={setMenuOpen}
+          />
           {statusNotice && (
             <span className="ml-2 rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300 ring-1 ring-emerald-400/25">
               {statusNotice}
@@ -374,6 +408,7 @@ export default function App() {
               <MonacoDiffPane
                 edit={ws.activeEdit}
                 busy={ws.stagingBusy}
+                themeId={themeId}
                 onAccept={(id) => void ws.handleAcceptIds([id])}
                 onReject={(id) => void ws.handleReject(id)}
                 onClose={() => ws.setActiveEditId(null)}
@@ -386,6 +421,7 @@ export default function App() {
               isInContext={ws.selectedRanges.has(ws.previewFile.relPath)}
               scrollToLine={ws.previewScrollTarget}
               busy={ws.stagingBusy}
+              themeId={themeId}
               onAddLineRange={ws.handleAddLineRange}
               onAddFullFile={ws.handleAddFullFile}
               onRemoveFromContext={ws.handleRemoveFileFromContext}
@@ -553,6 +589,14 @@ export default function App() {
         <McpModal
           onConnectedCountChanged={setConnectedMcpCount}
           onClose={() => setMcpModalOpen(false)}
+        />
+      )}
+
+      {aboutModalOpen && (
+        <AboutModal
+          appInfo={appInfo}
+          activeTheme={activeTheme}
+          onClose={() => setAboutModalOpen(false)}
         />
       )}
 
