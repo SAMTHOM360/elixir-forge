@@ -40,10 +40,6 @@ interface LiveTabEntry {
   errorMessage?: string
 }
 
-function cleanDesktopUserAgent(ua: string): string {
-  return ua.replace(/\sElectron\/[^\s]+/g, '').replace(/\selixir-forge\/[^\s]+/gi, '')
-}
-
 export class TabManager {
   private readonly getWindow: () => BrowserWindow | null
   private readonly entries = new Map<string, LiveTabEntry>()
@@ -241,8 +237,17 @@ export class TabManager {
       return entry.view
     }
 
+    // Keep Electron's native default User-Agent so it stays consistent with Sec-CH-UA
+    // client hints (stripping Electron/ causes Google Sign-In to reject the browser).
     const tabSession = session.fromPartition(entry.record.partition)
-    tabSession.setUserAgent(cleanDesktopUserAgent(tabSession.getUserAgent()))
+    tabSession.webRequest.onCompleted(
+      { urls: ['*://alkalimakersuite-pa.clients6.google.com/*', '*://waa-pa.clients6.google.com/*', '*://www.google.com/js/bg/*'] },
+      (details) => {
+        if (details.statusCode >= 400) {
+          console.warn(`[tab:${entry.record.id}] HTTP ${details.statusCode} ${details.method} ${details.url}`)
+        }
+      }
+    )
 
     const view = new WebContentsView({
       webPreferences: {
@@ -315,6 +320,25 @@ export class TabManager {
     wc.on('did-navigate-in-page', () => {
       syncNav()
       this.emitSnapshot()
+    })
+
+    // Allow opening detached DevTools for the focused integrated tab (F12 or Ctrl/Cmd+Shift+I).
+    wc.on('before-input-event', (event, input) => {
+      const isDevTools =
+        input.type === 'keyDown' &&
+        (input.key === 'F12' ||
+          (input.shift && (input.control || input.meta) && input.key.toLowerCase() === 'i'))
+      if (isDevTools) {
+        event.preventDefault()
+        if (wc.isDevToolsOpened()) wc.closeDevTools()
+        else wc.openDevTools({ mode: 'detach' })
+      }
+    })
+
+    wc.on('console-message', (_event, level, message) => {
+      if (level >= 2 && /waa|botguard|permission|makersuite|403|trusted|cors/i.test(message)) {
+        console.warn(`[tab:${entry.record.id} console] ${message}`)
+      }
     })
 
     entry.view = view

@@ -175,13 +175,13 @@ export async function buildInitPrompt(opts: BuildInitPromptOptions): Promise<str
         entries: treeLines
       }
     }
-    sections.push(`# Project Context (Metadata Only)\n\`\`\`json\n${JSON.stringify(meta, null, 2)}\n\`\``)
+    sections.push(`# Project Context (Metadata Only)\n\`\`\`json\n${JSON.stringify(meta, null, 2)}\n\`\`\``)
   }
 
-  sections.push(`# Available Tools\n\`\`\`json\n${JSON.stringify(opts.tools, null, 2)}\n\`\``)
+  sections.push(`# Available Tools\n\`\`\`json\n${JSON.stringify(opts.tools, null, 2)}\n\`\`\``)
 
   if (opts.skills && opts.skills.length > 0) {
-    sections.push(`# Available Skills\n\`\`\`json\n${JSON.stringify(opts.skills, null, 2)}\n\`\``)
+    sections.push(`# Available Skills\n\`\`\`json\n${JSON.stringify(opts.skills, null, 2)}\n\`\`\``)
   }
 
   return sections.join('\n\n')

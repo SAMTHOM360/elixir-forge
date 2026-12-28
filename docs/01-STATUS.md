@@ -4,8 +4,8 @@
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-26
 - **Last Working State:** v2.4 Complete (`typecheck` PASS, `npm test` 53/53 PASS across 28 suites, `build` clean). Extracted `App.tsx` into 4 modular hooks (`src/renderer/src/hooks/`), upgraded `FilePreviewPane.tsx` to lazy-loaded editable offline Monaco (`MonacoCodeEditor.tsx`) with right-click context selection + `Stage Edit` / `Save + Checkpoint`, expanded `adapters/` to 7 starter platforms (`ai-studio`, `chatgpt`, `claude`, `deepseek`, `gemini`, `glm`, `qwen`) with tuned `maxInputChars`, and added `ApiRouter.suggestHealedSelector()`.
-- **Active Task:** v2.4 complete (awaiting user review/commit confirmation).
-- **Next Immediate Step:** Live GUI verification of v2.2–v2.4 (Monaco code editor editing/staging, `DataTransfer` attachments, MCP servers, new adapters), then Self-Hosting Milestone (open `elixir-forge` inside ElixirForge).
+- **Active Task:** v3 Unified Chat & Theme Roadmap scheduled in `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` (currently on `exp/native-ua-google-login` w/ `init-prompt.ts` 3-backtick fix, native Electron UA in `tab-manager.ts`, and `F12` DevTools shortcut).
+- **Next Immediate Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 1** (4 themes: `Midnight Cobalt`, `Obsidian`, `Void OLED`, `Arctic Frost` + VS Code–style `File | Edit | View (Theme ▸) | Terminal | Help (About)` menu bar), then proceed sequentially through `2A` → `2B` → `2C`.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
