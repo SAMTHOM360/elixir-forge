@@ -6,7 +6,7 @@
 - **Current Milestone:** `[ ]` **2A — Single Unified Chat Window** (Milestone 1 Complete!)
 - **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[ ] 2A (Unified Chat Window)` -> `[ ] 2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `[ ] 2C (Model, Thinking/Effort & Temperature Controls)`
 - **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, and Milestone 1.
-- **Last Handoff Note:** Milestone 1 done (`typecheck`, `npm test` 53/53, `build` clean). Added 4 persistent themes (`Midnight Cobalt`, `Obsidian`, `Void OLED`, `Arctic Frost`), synced Monaco themes & `WebContentsView` bg color (`tabs:set-background`), `MenuBar.tsx` (`File | Edit | View (Theme ▸) | Terminal | Help (About)`), `tabs:toggle-devtools`, and `AboutModal.tsx`, all gated in `showingOverlay`.
+- **Last Handoff Note:** Milestone 1 + visual polish complete (`typecheck`, `npm test` 53/53, `build` clean). Added 4 persistent themes (`Midnight Cobalt`, `Obsidian` tuned to Antigravity `#060607` deep neutral black w/ zero purple, `Void OLED` `#000000` w/ zero purple, `Arctic Frost`), synced Monaco themes & `WebContentsView` bg (`tabs:set-background`), `MenuBar.tsx` (`File | Edit | View (Theme ▸)` w/ 180ms hover-exit delay `| Terminal | Help (About)`), `tabs:toggle-devtools`, and `AboutModal.tsx`.
 
 ---
 
@@ -15,7 +15,7 @@ Replace hardcoded dark colors (`text-slate-*`, `#0b0e14`, fixed indigo accents) 
 
 ### Required 4 Themes
 1. **`midnight-cobalt` (Midnight Cobalt — Default / Classic ElixirForge):** preserves current deep slate-navy (`#0b0e14` bg, `#10151f` panel, `#161d2b` elevated, `#202a3d` border, indigo/emerald/cyan accents).
-2. **`obsidian` (Obsidian — Antigravity Style):** neutral deep charcoal/black (`#09090b` bg, `#111114` panel, `#18181c` elevated, `#26262c` border, crisp neutral-white text + clean cobalt/violet accents).
+2. **`obsidian` (Obsidian — Antigravity Style):** deep neutral black (`#060607` bg, `#0e0e11` panel, `#16161b` elevated, `#242429` border, crisp neutral-white + clean blue accents, zero purple).
 3. **`void-oled` (Void OLED — Pure AMOLED):** pure `#000000` primary bg, `#060608` panel, `#0f0f13` elevated, `#1e1e26` hairline borders, high-contrast OLED text & tuned status/highlight colors.
 4. **`arctic-frost` (Arctic Frost — Frosted Light):** clean frosted light theme (`#f4f6fb` bg, `#ffffff` / translucent frost panels, `#e9edf5` elevated, `#d4dce8` borders, dark slate text `#0f172a`, adjusted readable contrast for amber/emerald/rose/indigo alerts & badges).
 

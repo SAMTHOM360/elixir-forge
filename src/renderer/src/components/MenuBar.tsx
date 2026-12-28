@@ -58,6 +58,24 @@ export default function MenuBar({
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null)
   const [themeSubmenuOpen, setThemeSubmenuOpen] = useState<boolean>(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const submenuTimerRef = useRef<number | null>(null)
+
+  const cancelSubmenuClose = () => {
+    if (submenuTimerRef.current !== null) {
+      window.clearTimeout(submenuTimerRef.current)
+      submenuTimerRef.current = null
+    }
+  }
+
+  const scheduleSubmenuClose = () => {
+    cancelSubmenuClose()
+    submenuTimerRef.current = window.setTimeout(() => {
+      setThemeSubmenuOpen(false)
+      submenuTimerRef.current = null
+    }, 180)
+  }
+
+  useEffect(() => () => cancelSubmenuClose(), [])
 
   useEffect(() => {
     onOpenChange(openMenu !== null)
@@ -191,20 +209,27 @@ export default function MenuBar({
           <div className={`${dropdownClass} w-56`}>
             <div
               className="relative"
-              onMouseEnter={() => setThemeSubmenuOpen(true)}
-              onMouseLeave={() => setThemeSubmenuOpen(false)}
+              onMouseEnter={() => {
+                cancelSubmenuClose()
+                setThemeSubmenuOpen(true)
+              }}
+              onMouseLeave={scheduleSubmenuClose}
             >
               <button
                 type="button"
                 className={itemClass}
-                onClick={() => setThemeSubmenuOpen((v) => !v)}
+                onClick={() => {
+                  cancelSubmenuClose()
+                  setThemeSubmenuOpen((v) => !v)
+                }}
               >
                 <span>Theme</span>
                 <ChevronRight className="h-3.5 w-3.5 text-forge-muted" />
               </button>
 
               {themeSubmenuOpen && (
-                <div className="absolute left-full top-0 ml-1 w-60 overflow-hidden rounded-lg border border-forge-border bg-forge-panel py-1 shadow-2xl shadow-black/60">
+                <div className="absolute left-full top-0 pl-1">
+                  <div className="w-60 overflow-hidden rounded-lg border border-forge-border bg-forge-panel py-1 shadow-2xl shadow-black/60">
                   {THEMES.map((t) => {
                     const active = t.id === themeId
                     return (
@@ -235,6 +260,7 @@ export default function MenuBar({
                       </button>
                     )
                   })}
+                  </div>
                 </div>
               )}
             </div>

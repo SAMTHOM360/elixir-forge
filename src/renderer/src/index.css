@@ -35,19 +35,19 @@
 }
 
 [data-theme="obsidian"] {
-  --forge-bg: #09090b;
-  --forge-panel: #111114;
-  --forge-elevated: #18181c;
-  --forge-border: #26262c;
+  --forge-bg: #060607;
+  --forge-panel: #0e0e11;
+  --forge-elevated: #16161b;
+  --forge-border: #242429;
   --forge-text: #f4f4f5;
   --forge-text-muted: #a1a1aa;
-  --forge-accent: #8b5cf6;
-  --forge-accent-soft: rgba(139, 92, 246, 0.18);
+  --forge-accent: #60a5fa;
+  --forge-accent-soft: rgba(96, 165, 250, 0.14);
   --forge-success: #4ade80;
   --forge-warn: #fbbf24;
   --forge-danger: #f87171;
   --forge-info: #38bdf8;
-  --forge-code-bg: #09090b;
+  --forge-code-bg: #060607;
   --forge-scrollbar: #3f3f46;
   color-scheme: dark;
 }
@@ -159,6 +159,54 @@ body,
 }
 [data-theme="arctic-frost"] .shadow-black\/60 {
   --tw-shadow-color: rgba(15, 23, 42, 0.14);
+}
+
+/* Neutralize purple/indigo utility classes in Obsidian & Void OLED for a true monochrome/blue Antigravity look */
+[data-theme="obsidian"] .text-indigo-100,
+[data-theme="obsidian"] .text-indigo-200,
+[data-theme="obsidian"] .text-indigo-300,
+[data-theme="void-oled"] .text-indigo-100,
+[data-theme="void-oled"] .text-indigo-200,
+[data-theme="void-oled"] .text-indigo-300 {
+  color: #e4e4e7;
+}
+[data-theme="obsidian"] .bg-indigo-500\/10,
+[data-theme="obsidian"] .bg-indigo-500\/15,
+[data-theme="obsidian"] .bg-indigo-500\/20,
+[data-theme="obsidian"] .bg-indigo-500\/25,
+[data-theme="void-oled"] .bg-indigo-500\/10,
+[data-theme="void-oled"] .bg-indigo-500\/15,
+[data-theme="void-oled"] .bg-indigo-500\/20,
+[data-theme="void-oled"] .bg-indigo-500\/25 {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme="obsidian"] .hover\:bg-indigo-500\/25:hover,
+[data-theme="obsidian"] .hover\:bg-indigo-500\/30:hover,
+[data-theme="obsidian"] .hover\:bg-indigo-500\/35:hover,
+[data-theme="void-oled"] .hover\:bg-indigo-500\/25:hover,
+[data-theme="void-oled"] .hover\:bg-indigo-500\/30:hover,
+[data-theme="void-oled"] .hover\:bg-indigo-500\/35:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+[data-theme="obsidian"] .border-indigo-400\/30,
+[data-theme="obsidian"] .border-indigo-400\/40,
+[data-theme="obsidian"] .border-indigo-400\/50,
+[data-theme="obsidian"] .border-indigo-400\/80,
+[data-theme="obsidian"] .hover\:border-indigo-400\/40:hover,
+[data-theme="obsidian"] .focus\:border-indigo-400\/50:focus,
+[data-theme="void-oled"] .border-indigo-400\/30,
+[data-theme="void-oled"] .border-indigo-400\/40,
+[data-theme="void-oled"] .border-indigo-400\/50,
+[data-theme="void-oled"] .border-indigo-400\/80,
+[data-theme="void-oled"] .hover\:border-indigo-400\/40:hover,
+[data-theme="void-oled"] .focus\:border-indigo-400\/50:focus {
+  border-color: rgba(96, 165, 250, 0.45);
+}
+[data-theme="obsidian"] .ring-indigo-400\/30,
+[data-theme="obsidian"] .ring-indigo-400\/35,
+[data-theme="void-oled"] .ring-indigo-400\/30,
+[data-theme="void-oled"] .ring-indigo-400\/35 {
+  --tw-ring-color: rgba(255, 255, 255, 0.22);
 }
 
 .elixir-context-line {

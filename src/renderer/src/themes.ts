@@ -25,11 +25,11 @@ export const THEMES: ThemeDefinition[] = [
   {
     id: 'obsidian',
     label: 'Obsidian',
-    description: 'Antigravity-style deep neutral charcoal',
-    swatch: '#09090b',
-    accentSwatch: '#8b5cf6',
+    description: 'Antigravity-style deep neutral black',
+    swatch: '#060607',
+    accentSwatch: '#60a5fa',
     isLight: false,
-    bgHex: '#09090b',
+    bgHex: '#060607',
     monacoTheme: 'elixir-obsidian'
   },
   {

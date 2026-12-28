@@ -15,9 +15,9 @@
 ### 2026-12-28 | Gemini (via webcode) | Section(s): 01, 04, v3 (Milestone 1: Theme System & VS Code-Style Menu Bar)
 - **Files:** `src/renderer/src/themes.ts`, `src/renderer/src/index.css`, `src/renderer/src/main.tsx`, `src/renderer/src/components/{MenuBar,AboutModal,monaco-setup,MonacoCodeEditor,MonacoDiffPane,FilePreviewPane}.tsx`/`.ts`, `src/renderer/src/App.tsx`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/tabs/tab-manager.ts`, `src/main/ipc/tabs.ts`, `docs/*`
 - **Summary:**
-  - Added 4 persistent themes (`Midnight Cobalt`, `Obsidian`, `Void OLED`, `Arctic Frost`) with semantic CSS variables via `[data-theme]` in `index.css`, zero-flash initial load in `main.tsx`, and Arctic Frost light-mode readability rules covering existing utility classes across panes/modals/badges.
+  - Added 4 persistent themes (`Midnight Cobalt`, `Obsidian` tuned to Antigravity `#060607` deep neutral black w/ zero purple, `Void OLED` `#000000` w/ zero purple, `Arctic Frost`) with semantic CSS variables via `[data-theme]` in `index.css`, zero-flash initial load in `main.tsx`, and light/monochrome compatibility rules across panes/modals/badges.
   - Registered all 4 Monaco themes in `monaco-setup.ts` and live-synced `MonacoCodeEditor`, `MonacoDiffPane`, and Electron `WebContentsView` background color (`tabs:set-background`).
-  - Added VS Code–style `MenuBar.tsx` (`File | Edit | View (Theme ▸) | Terminal | Help (About)`), `tabs:toggle-devtools` (`F12`), and `AboutModal.tsx`, with `menuOpen` and `aboutModalOpen` gated inside `showingOverlay`.
+  - Added VS Code–style `MenuBar.tsx` (`File | Edit | View (Theme ▸)` w/ 180ms hover-exit delay `| Terminal | Help (About)`), `tabs:toggle-devtools` (`F12`), and `AboutModal.tsx`, with `menuOpen` and `aboutModalOpen` gated inside `showingOverlay`.
 - **Cross-Deps Impacted:** `04-web-tab-bridge` (`tabs:toggle-devtools`, `tabs:set-background` IPC).
 - **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 53/53 in ~660ms, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
 - **Next Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 2A — Single Unified Chat Window**.
