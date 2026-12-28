@@ -43,7 +43,9 @@ import {
   runSafeWorkspaceCommand,
   runTerminalSessionCommand
 } from '../tool-runtime'
+import { isPlaygroundAdapter } from '@core/ghost-cdp'
 import { evalInCdpTarget } from './cdp-bridge'
+import type { GhostCdpManager } from './ghost-cdp-manager'
 import type { TabManager } from './tab-manager'
 
 const DEFAULT_MAX_INPUT_CHARS = 25_000
@@ -95,9 +97,11 @@ function shouldAutoNavigateToAdapterUrl(currentHref: string | undefined, adapter
 
 export class BridgeRunner {
   private readonly tabManager: TabManager
+  private readonly ghostManager?: GhostCdpManager
 
-  constructor(tabManager: TabManager) {
+  constructor(tabManager: TabManager, ghostManager?: GhostCdpManager) {
     this.tabManager = tabManager
+    this.ghostManager = ghostManager
   }
 
   private async resolveTarget(target: BridgeTarget): Promise<{ label: string; adapter: SiteAdapter }> {
@@ -111,11 +115,46 @@ export class BridgeRunner {
     return { label: target.label || `${adapter.name} (CDP)`, adapter }
   }
 
-  private async evalTarget<T>(target: BridgeTarget, script: string): Promise<T> {
-    if (target.kind === 'tab') {
-      return this.tabManager.evaluateInTab<T>(target.tabId, script)
+  private async resolveExecutionTarget(target: BridgeTarget): Promise<BridgeTarget> {
+    if (target.kind === 'cdp' || !this.ghostManager) {
+      return target
     }
-    return evalInCdpTarget<T>(target.wsUrl, script)
+    const info = await this.tabManager.getTabSessionInfo(target.tabId)
+    if (!isPlaygroundAdapter(info.adapter.id)) {
+      return target
+    }
+    const ghost = await this.ghostManager.ensureReadyForTab({
+      accountId: info.id,
+      adapterId: info.adapter.id,
+      label: info.label,
+      partition: info.partition,
+      targetUrl: info.adapter.url
+    })
+    if (ghost.state === 'needs-login') {
+      throw new Error(
+        ghost.errorMessage ||
+          `Google sign-in required for ${info.label}. Open Full View to sign in, then click Re-sync.`
+      )
+    }
+    if (ghost.state !== 'ready' || !ghost.wsUrl) {
+      throw new Error(
+        ghost.errorMessage || `Ghost Headless Chrome is not ready for ${info.label}.`
+      )
+    }
+    return {
+      kind: 'cdp',
+      wsUrl: ghost.wsUrl,
+      adapterId: info.adapter.id,
+      label: info.label
+    }
+  }
+
+  private async evalTarget<T>(target: BridgeTarget, script: string): Promise<T> {
+    const resolved = await this.resolveExecutionTarget(target)
+    if (resolved.kind === 'tab') {
+      return this.tabManager.evaluateInTab<T>(resolved.tabId, script)
+    }
+    return evalInCdpTarget<T>(resolved.wsUrl, script)
   }
 
   async sendPrompt(input: BridgeSendInputDto): Promise<BridgeSendResultDto> {

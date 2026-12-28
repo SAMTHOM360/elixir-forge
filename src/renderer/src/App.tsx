@@ -617,6 +617,8 @@ export default function App() {
                     workspaceEntries={ws.workspace?.entries}
                     selectedRanges={ws.selectedRanges}
                     tabs={bridge.tabs}
+                    ghostStatuses={bridge.ghostStatuses}
+                    ghostSyncingTabId={bridge.ghostSyncingTabId}
                     cdpTarget={bridge.cdpTarget}
                     providers={api.providers}
                     readyApiCount={api.readyApiCount}
@@ -661,6 +663,8 @@ export default function App() {
                       closeCenterOverlays()
                       setLiveViewMode('full')
                     }}
+                    onSyncGhostTab={(tabId) => void bridge.handleSyncGhostTab(tabId)}
+                    onLoginGhostTab={(tabId) => void bridge.handleLoginGhostTab(tabId)}
                     onSendPrompt={handleUnifiedSend}
                     onStop={() => {
                       if (activeEngine?.category === 'api') api.handleAbortApiAgent()

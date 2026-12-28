@@ -12,6 +12,18 @@
 
 ---
 
+### 2026-12-28 | Gemini (via webcode) | Section(s): 04, v3 Milestone 2B WIP (Ghost Headless Chrome + Cookie Sync + Chrome Login)
+- **Files:** `src/core/ghost-cdp.ts`, `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `src/main/tabs/tab-manager.ts`, `src/main/tabs/bridge-runner.ts`, `src/main/ipc/tabs.ts`, `src/main/index.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/hooks/useBridgeTabs.ts`, `src/renderer/src/components/ProvidersDropdown.tsx`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/renderer/src/App.tsx`, `tests/ghost-cdp.test.ts`, `docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, `docs/01-STATUS.md`, `docs/03-DEPENDENCIES.md`, `docs/CHANGELOG-AI.md`
+- **Summary:**
+  - Added pure-TS `src/core/ghost-cdp.ts` (`serializeElectronCookiesForCdp`, `hasAuthenticatedCookies`, `sanitizeHeadlessUserAgent`, `detectAuthRedirectUrl`, `chooseBestCdpTarget`, `GhostStateRegistry`) and 8 unit tests in `tests/ghost-cdp.test.ts`.
+  - Extended `cdp-bridge.ts` with `findFreeLoopbackPort`, `createCdpTarget`, `sendCdpCommand`, `setCdpCookies`, `getCdpCookies`, `applyCleanChromeUserAgentOverride`, and `navigateCdpTarget`.
+  - Added `GhostCdpManager` (`--headless=new`, loopback CDP, per-account `chrome-ghost-profiles/<accountId>`, `before-quit` cleanup, native `Chrome Login` + `Resume Ghost` live session-cookie handoff) and wired silent Playground routing in `BridgeRunner`.
+  - Added `ghost:*` IPC channels, Ghost status pills in `ProvidersDropdown`, and **Chrome Login** / **Resume Ghost** / **Re-sync** header buttons + status banners in `UnifiedChatPane`.
+  - *Live smoke test note:* Cookie handoff (`30 synced cookies`), prompt injection, and response capture work end-to-end, but Google AI Studio BotGuard still returns `Permission denied` (`[7]`) under `--headless=new` (`--ozone-platform=headless --use-gl=disabled`).
+- **Cross-Deps Impacted:** New `GHOST_*` IPC channels, `GhostTargetStatusDto`, and `ElixirApi` methods in `src/shared/ipc.ts` -> documented in `docs/03-DEPENDENCIES.md`.
+- **Verified:** Ubuntu 22 [~] (`typecheck`, `npm test` 61/61 in 598ms, `build` clean; live `--headless=new` BotGuard `[7]` pending) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Test SwiftShader WebGL in `--headless=new` or pivot Ghost Chrome to non-headless Xvfb / hidden-window Chrome to pass AI Studio BotGuard `[7]`, then move to Milestone 2C.
+
 ### 2026-12-28 | Gemini (via webcode) | Section(s): 01, 04, 06, v3 Milestone 2A (Single Unified Chat Window)
 - **Files:** `src/renderer/src/components/ProvidersDropdown.tsx`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/renderer/src/App.tsx`, `src/renderer/src/hooks/useApiAgentChat.ts`, `src/renderer/src/hooks/useBridgeTabs.ts`, `src/shared/ipc.ts`, `src/main/tabs/bridge-runner.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
 - **Summary:**

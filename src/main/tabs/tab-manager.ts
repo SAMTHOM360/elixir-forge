@@ -510,6 +510,22 @@ export class TabManager {
     return { label: entry.record.label, adapter: entry.adapter }
   }
 
+  async getTabSessionInfo(
+    tabId: string
+  ): Promise<{ id: string; label: string; partition: string; adapter: SiteAdapter }> {
+    await this.ensureInitialized()
+    const entry = this.entries.get(tabId)
+    if (!entry) {
+      throw new Error(`Tab not found: "${tabId}"`) 
+    }
+    return {
+      id: entry.record.id,
+      label: entry.record.label,
+      partition: entry.record.partition,
+      adapter: entry.adapter
+    }
+  }
+
   async evaluateInTab<T = unknown>(tabId: string, script: string): Promise<T> {
     await this.ensureInitialized()
     const entry = this.entries.get(tabId)

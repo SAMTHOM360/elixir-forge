@@ -16,6 +16,7 @@ import {
   Loader2,
   PanelRight,
   Paperclip,
+  RefreshCw,
   Send,
   Sparkles,
   Square,
@@ -27,6 +28,7 @@ import {
 import type {
   BrowserTabDto,
   FileNode,
+  GhostTargetStatusDto,
   ProviderPublicDto
 } from '@shared/ipc'
 import ProvidersDropdown, {
@@ -84,6 +86,8 @@ interface UnifiedChatPaneProps {
   workspaceEntries?: FileNode[]
   selectedRanges: Map<string, string>
   tabs: BrowserTabDto[]
+  ghostStatuses?: GhostTargetStatusDto[]
+  ghostSyncingTabId?: string | null
   cdpTarget: { wsUrl: string; title: string; adapterId: string } | null
   providers: ProviderPublicDto[]
   readyApiCount: number
@@ -108,6 +112,8 @@ interface UnifiedChatPaneProps {
   liveViewMode: 'off' | 'split' | 'full'
   onToggleSplitView: () => void
   onOpenFullLiveView: () => void
+  onSyncGhostTab?: (tabId: string) => void
+  onLoginGhostTab?: (tabId: string) => void
   onSendPrompt: (opts: {
     promptText: string
     includeContext: boolean
@@ -135,6 +141,8 @@ export default function UnifiedChatPane({
   workspaceEntries,
   selectedRanges,
   tabs,
+  ghostStatuses = [],
+  ghostSyncingTabId = null,
   cdpTarget,
   providers,
   readyApiCount,
@@ -159,6 +167,8 @@ export default function UnifiedChatPane({
   liveViewMode,
   onToggleSplitView,
   onOpenFullLiveView,
+  onSyncGhostTab,
+  onLoginGhostTab,
   onSendPrompt,
   onStop,
   onCaptureAndStage,
@@ -222,6 +232,17 @@ export default function UnifiedChatPane({
   const isApiTarget = activeEngine?.category === 'api'
   const isWebOrPlayground =
     activeEngine?.category === 'web-ai' || activeEngine?.category === 'playground'
+  const activePlaygroundTabId =
+    activeEngine?.category === 'playground' && activeEngine.kind === 'tab'
+      ? activeEngine.tabId
+      : null
+  const activeGhostStatus = activePlaygroundTabId
+    ? ghostStatuses.find((g) => g.accountId === activePlaygroundTabId) ?? null
+    : null
+  const isGhostSyncing =
+    Boolean(activePlaygroundTabId && ghostSyncingTabId === activePlaygroundTabId) ||
+    activeGhostStatus?.state === 'starting' ||
+    activeGhostStatus?.state === 'syncing'
   const activeRunning = busy || watching
   const selectedItems = Array.from(selectedRanges.entries())
 
@@ -274,6 +295,7 @@ export default function UnifiedChatPane({
         <div className="flex min-w-0 items-center gap-2">
           <ProvidersDropdown
             tabs={tabs}
+            ghostStatuses={ghostStatuses}
             cdpTarget={cdpTarget}
             providers={providers}
             readyApiCount={readyApiCount}
@@ -296,13 +318,64 @@ export default function UnifiedChatPane({
                 : activeEngine.kind === 'cdp'
                   ? 'CDP Bridge'
                   : activeEngine.category === 'playground'
-                    ? 'Playground'
+                    ? activeGhostStatus?.state === 'ready'
+                      ? 'Ghost Ready'
+                      : activeGhostStatus?.state === 'logging-in'
+                        ? 'Chrome Login Open'
+                        : activeGhostStatus?.state === 'needs-login'
+                          ? 'Login Needed'
+                          : activeGhostStatus?.state === 'syncing' || activeGhostStatus?.state === 'starting'
+                            ? 'Ghost Syncing'
+                            : 'Ghost Playground'
                     : 'Web-AI'}
             </span>
           )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {activePlaygroundTabId && onLoginGhostTab && activeGhostStatus?.state !== 'logging-in' && (
+            <button
+              type="button"
+              disabled={isGhostSyncing}
+              onClick={() => onLoginGhostTab(activePlaygroundTabId)}
+              className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-medium transition disabled:opacity-50 ${
+                activeGhostStatus?.state === 'needs-login' || activeGhostStatus?.state === 'error'
+                  ? 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                  : 'border-forge-border bg-forge-elevated text-forge-text hover:border-forge-accent/50'
+              }`}
+              title="Open real Chrome once on this isolated Ghost profile to sign in natively (auto-resumes silent Ghost mode on close)"
+            >
+              <Globe className="h-3 w-3 text-cyan-400" />
+              <span>Chrome Login</span>
+            </button>
+          )}
+          {activePlaygroundTabId && onSyncGhostTab && (
+            <button
+              type="button"
+              disabled={isGhostSyncing}
+              onClick={() => onSyncGhostTab(activePlaygroundTabId)}
+              className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-medium transition disabled:opacity-50 ${
+                activeGhostStatus?.state === 'logging-in'
+                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  : 'border-forge-border bg-forge-elevated text-forge-muted hover:border-forge-accent/50 hover:text-forge-text'
+              }`}
+              title={
+                activeGhostStatus?.state === 'logging-in'
+                  ? 'Close the Chrome login window and switch back to silent Ghost Headless mode'
+                  : activeGhostStatus?.errorMessage ||
+                    'Re-sync Electron partition cookies & restart Ghost Headless Chrome'
+              }
+            >
+              <RefreshCw className={`h-3 w-3 ${isGhostSyncing ? 'animate-spin' : ''}`} />
+              <span>
+                {activeGhostStatus?.state === 'logging-in'
+                  ? 'Resume Ghost'
+                  : isGhostSyncing
+                    ? 'Syncing'
+                    : 'Re-sync'}
+              </span>
+            </button>
+          )}
           {(isWebOrPlayground || tabs.length > 0) && (
             <>
               <button
@@ -369,8 +442,43 @@ export default function UnifiedChatPane({
       </div>
 
       {/* Compact Alerts & Status Strip */}
-      {(limitWarning || allErrors.length > 0 || watching || (busy && apiStatusText) || followUpMarkdown) && (
+      {(limitWarning ||
+        allErrors.length > 0 ||
+        watching ||
+        (busy && apiStatusText) ||
+        followUpMarkdown ||
+        (activePlaygroundTabId &&
+          (activeGhostStatus?.state === 'logging-in' || activeGhostStatus?.state === 'needs-login'))) && (
         <div className="shrink-0 space-y-1.5 border-b border-forge-border bg-forge-panel/40 px-3 py-2">
+          {activePlaygroundTabId && activeGhostStatus?.state === 'logging-in' && onSyncGhostTab && (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
+              <span className="min-w-0">
+                Chrome login window is open. Sign into Google, then close Chrome or click{' '}
+                <strong className="font-semibold">Resume Ghost</strong>.
+              </span>
+              <button
+                type="button"
+                onClick={() => onSyncGhostTab(activePlaygroundTabId)}
+                className="shrink-0 rounded border border-emerald-400/45 bg-emerald-500/25 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/35"
+              >
+                Resume Ghost
+              </button>
+            </div>
+          )}
+          {activePlaygroundTabId && activeGhostStatus?.state === 'needs-login' && onLoginGhostTab && (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+              <span className="min-w-0">
+                Google sign-in required for Ghost Chrome. Sign in once using real Chrome:
+              </span>
+              <button
+                type="button"
+                onClick={() => onLoginGhostTab(activePlaygroundTabId)}
+                className="shrink-0 rounded border border-amber-400/45 bg-amber-500/25 px-2.5 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/35"
+              >
+                Chrome Login
+              </button>
+            </div>
+          )}
           {limitWarning && (
             <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
               <div className="flex min-w-0 items-center gap-1.5">
