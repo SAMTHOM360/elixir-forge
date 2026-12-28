@@ -3,10 +3,10 @@
 > **How AIs Use This Doc:** Check the **Progress Tracker** below first. Complete **only the next unchecked milestone** (unless told otherwise), check off completed boxes here + update `Current Milestone` & `Last Handoff Note`, verify `npm run typecheck && npm test && npm run build`, and wait for user review before committing.
 
 ## Live Progress Tracker
-- **Current Milestone:** `[ ]` **2A — Single Unified Chat Window** (Milestone 1 Complete!)
-- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[ ] 2A (Unified Chat Window)` -> `[ ] 2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `[ ] 2C (Model, Thinking/Effort & Temperature Controls)`
-- **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, and Milestone 1.
-- **Last Handoff Note:** Milestone 1 + visual polish complete (`typecheck`, `npm test` 53/53, `build` clean). Added 4 persistent themes (`Midnight Cobalt`, `Obsidian` tuned to Antigravity `#060607` deep neutral black w/ zero purple, `Void OLED` `#000000` w/ zero purple, `Arctic Frost`), synced Monaco themes & `WebContentsView` bg (`tabs:set-background`), `MenuBar.tsx` (`File | Edit | View (Theme ▸)` w/ 180ms hover-exit delay `| Terminal | Help (About)`), `tabs:toggle-devtools`, and `AboutModal.tsx`.
+- **Current Milestone:** `[ ]` **2B — Scenario A: Ghost Headless Chrome + Cookie Sync** (Milestone 2A Complete!)
+- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[x] 2A (Unified Chat Window)` -> `[ ] 2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `[ ] 2C (Model, Thinking/Effort & Temperature Controls)`
+- **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, Milestone 1, and Milestone 2A.
+- **Last Handoff Note:** Milestone 2A complete (`typecheck`, `npm test` 53/53, `build` clean). Added `ProvidersDropdown.tsx` (`Web-AI`, `Playgrounds`, `API Providers` w/ `+ Add` | `Manage`), `UnifiedChatPane.tsx` (single primary native chat w/ workspace context chips, TXT/image/PDF/MD/JSON attachment picker, `Init/Rules`, `Auto-Capture`, `Auto-Reply`, `Auto-Send`, streaming, clickable staged edit links), optional **Split Web** side-by-side (Option A) & **Full View** Login/Live View modes wrapping `WebTabsViewport` (`showingOverlay` preserved for all dropdowns/modals/default state), and backend `attachmentPaths` + `responseText` plumbing.
 
 ---
 
@@ -36,7 +36,7 @@ Render cleanly in the top header bar (keeping existing `API Router`, `MCP & Skil
 
 ---
 
-## Milestone 2A — Single Unified Chat Window (`[ ]` Not Started)
+## Milestone 2A — Single Unified Chat Window (`[x]` Complete)
 Eliminate the "movie-theater" multi-site webview UX as the primary screen. Give the user **ONE native ElixirForge Unified Chat Screen** (supporting text prompt, context chips, file/image/PDF attachments, streaming/status messages, tool execution cards, and Staging Diff links), backed by a grouped **Providers & Engines Dropdown**.
 
 ### Grouped Providers Dropdown Structure
@@ -50,11 +50,11 @@ Render in the Unified Chat header/composer bar with 3 clear sections, each havin
    - Named multi-config endpoints (including multiple configs per platform): e.g. `gemini-419`, `gemini-360b`, `openrouter`, `openrouter-360b`, `omnirouter`.
 
 ### Milestone 2A Checklist
-- [ ] Design unified `ChatEngineTarget` union (`web-ai` | `playground` | `api`) and unified message/attachment display model (`UnifiedChatPane.tsx`).
-- [ ] Build the grouped **Providers Dropdown** (`Web-AI`, `Playgrounds`, `API Providers` with `+ Add` / `Manage` opening `NewTabModal` / `ProvidersModal` / session manager).
-- [ ] Support unified composer features: prompt text, workspace context chips, **file/image/PDF attachments** (routing to `attach_file` / `DataTransfer` for web/playground, or text/multimodal payload for API), `Init/Rules`, `Auto-Capture`, and `Auto-Reply`.
-- [ ] Keep a compact **"Open Login / Live View"** drawer/modal (or optional tab toggle + `F12` DevTools) strictly for one-time sign-in, CAPTCHA solving, or selector inspection—hidden by default so the Unified Chat stays the single primary workspace (`showingOverlay` preserved whenever native views are shown).
-- [ ] Verify `npm run typecheck && npm test && npm run build`.
+- [x] Design unified `ChatEngineTarget` union (`web-ai` | `playground` | `api`) and unified message/attachment display model (`UnifiedChatPane.tsx`).
+- [x] Build the grouped **Providers Dropdown** (`Web-AI`, `Playgrounds`, `API Providers` with `+ Add` / `Manage` opening `NewTabModal` / `ProvidersModal` / session manager).
+- [x] Support unified composer features: prompt text, workspace context chips, **file/image/PDF attachments** (routing to `attach_file` / `DataTransfer` for web/playground, or text/multimodal payload for API), `Init/Rules`, `Auto-Capture`, and `Auto-Reply`.
+- [x] Keep a compact **"Open Login / Live View"** drawer/modal (or optional tab toggle + `F12` DevTools) strictly for one-time sign-in, CAPTCHA solving, or selector inspection—hidden by default so the Unified Chat stays the single primary workspace (`showingOverlay` preserved whenever native views are shown).
+- [x] Verify `npm run typecheck && npm test && npm run build`.
 
 ---
 

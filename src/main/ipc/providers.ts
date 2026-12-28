@@ -311,6 +311,7 @@ export function registerProviderIpcHandlers(): void {
           history: Array.isArray(input?.history) ? input.history : [],
           userPrompt: input?.userPrompt ?? '',
           contextItems: input?.contextItems,
+          attachmentPaths: input?.attachmentPaths,
           includeMemory: input?.includeMemory,
           preferredProviderId: input?.preferredProviderId,
           maxSteps: input?.maxSteps,

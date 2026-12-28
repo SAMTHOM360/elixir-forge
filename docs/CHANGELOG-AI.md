@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-28 | Gemini (via webcode) | Section(s): 01, 04, 06, v3 Milestone 2A (Single Unified Chat Window)
+- **Files:** `src/renderer/src/components/ProvidersDropdown.tsx`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/renderer/src/App.tsx`, `src/renderer/src/hooks/useApiAgentChat.ts`, `src/renderer/src/hooks/useBridgeTabs.ts`, `src/shared/ipc.ts`, `src/main/tabs/bridge-runner.ts`, `src/core/api-agent.ts`, `src/main/ipc/providers.ts`, `docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
+- **Summary:**
+  - Added grouped `ProvidersDropdown.tsx` (`Web-AI`, `Playgrounds`, `API Providers` w/ `+ Add` | `Manage` actions and `ChatEngineTarget` union) and `UnifiedChatPane.tsx` using semantic theme tokens across all 4 themes.
+  - Replaced default multi-site webview center pane in `App.tsx` with `UnifiedChatPane` + optional **Open Login / Live View** drawer wrapping `WebTabStrip` + `WebTabsViewport` (`F12` DevTools), preserving `showingOverlay` for default state, dropdowns, attach popover, modals, diffs, and editor.
+  - Added optional `attachmentPaths` (TXT/PNG/JPEG/WebP/GIF/PDF/MD/JSON <= 20 MB via `DataTransfer` on web/playground, text inlining + binary note on API) and `responseText` on `BridgeCaptureResultDto` so captured replies render directly in the unified thread with clickable Staged Edit badges.
+- **Cross-Deps Impacted:** Optional DTO additions on `BridgeSendInputDto`, `BridgeCaptureResultDto`, and `ApiAgentRunInputDto` (no new IPC channels needed).
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 53/53 in 579ms, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 2B — Scenario A: Ghost Headless Chrome + Cookie Sync**.
+
 ### 2026-12-28 | Gemini (via webcode) | Section(s): 01, 04, v3 (Milestone 1: Theme System & VS Code-Style Menu Bar)
 - **Files:** `src/renderer/src/themes.ts`, `src/renderer/src/index.css`, `src/renderer/src/main.tsx`, `src/renderer/src/components/{MenuBar,AboutModal,monaco-setup,MonacoCodeEditor,MonacoDiffPane,FilePreviewPane}.tsx`/`.ts`, `src/renderer/src/App.tsx`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/tabs/tab-manager.ts`, `src/main/ipc/tabs.ts`, `docs/*`
 - **Summary:**

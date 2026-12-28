@@ -249,6 +249,7 @@ export interface BridgeSendInputDto {
   promptText: string
   contextRelPaths?: string[]
   contextItems?: ContextFileSpec[]
+  attachmentPaths?: string[]
   includeInstructions: boolean
   includeInit?: boolean
   autoSend: boolean
@@ -281,6 +282,7 @@ export interface BridgeCaptureResultDto {
   isGenerating: boolean
   limitWarning: string | null
   responseDigest?: string
+  responseText?: string
   stagedPaths: string[]
   appliedPaths?: string[]
   readCount: number
@@ -471,6 +473,7 @@ export interface ApiAgentRunInputDto {
   history: ApiChatMessageDto[]
   userPrompt: string
   contextItems?: ContextFileSpec[]
+  attachmentPaths?: string[]
   includeMemory?: boolean
   preferredProviderId?: string
   maxSteps?: number

@@ -25,6 +25,16 @@ interface UseBridgeTabsOptions {
   onCloseCenterOverlays: () => void
   onLeaveApiChat: () => void
   onPendingCommand: (pending: PendingAiApprovalPayload) => void
+  onAssistantCaptured?: (payload: {
+    engineLabel: string
+    content: string
+    staged: string[]
+    applied: string[]
+    readCount: number
+    searchCount: number
+    limitWarning: string | null
+    errors: string[]
+  }) => void
 }
 
 export function useBridgeTabs({
@@ -34,7 +44,8 @@ export function useBridgeTabs({
   refreshMemory,
   onCloseCenterOverlays,
   onLeaveApiChat,
-  onPendingCommand
+  onPendingCommand,
+  onAssistantCaptured
 }: UseBridgeTabsOptions) {
   const [adapters, setAdapters] = useState<SiteAdapterDto[]>([])
   const [tabs, setTabs] = useState<BrowserTabDto[]>([])
@@ -175,7 +186,7 @@ export function useBridgeTabs({
   }, [activeTabId, cdpTarget])
 
   const applyBridgeCaptureResult = useCallback(
-    async (res: BridgeCaptureResultDto) => {
+    async (res: BridgeCaptureResultDto, engineLabel = 'Web-AI') => {
       setLimitWarning(res.limitWarning)
       setFollowUpMarkdown(res.followUpMarkdown)
       setBridgeErrors(res.errors)
@@ -188,6 +199,26 @@ export function useBridgeTabs({
           callName: first.callName,
           path: first.path,
           toolArgs: first.toolArgs
+        })
+      }
+      const hasMeaningfulCapture =
+        Boolean(res.responseText?.trim()) ||
+        res.stagedPaths.length > 0 ||
+        Boolean(res.appliedPaths?.length) ||
+        res.readCount > 0 ||
+        res.searchCount > 0 ||
+        Boolean(res.limitWarning) ||
+        res.errors.length > 0
+      if (hasMeaningfulCapture) {
+        onAssistantCaptured?.({
+          engineLabel,
+          content: res.responseText?.trim() || '',
+          staged: res.stagedPaths,
+          applied: res.appliedPaths ?? [],
+          readCount: res.readCount,
+          searchCount: res.searchCount,
+          limitWarning: res.limitWarning,
+          errors: res.errors
         })
       }
       if (res.appliedPaths && res.appliedPaths.length > 0) {
@@ -212,7 +243,7 @@ export function useBridgeTabs({
         )
       }
     },
-    [onPendingCommand, refreshMemory, refreshStagingAndCheckpoints, showNotice]
+    [onAssistantCaptured, onPendingCommand, refreshMemory, refreshStagingAndCheckpoints, showNotice]
   )
 
   const watchAndCapture = useCallback(
@@ -283,7 +314,11 @@ export function useBridgeTabs({
         setWatchStatus('Capturing & staging response...')
         const res = await window.elixir.captureFromTarget(target)
         if (watchSessionRef.current !== sessionId) return
-        await applyBridgeCaptureResult(res)
+        const targetLabel =
+          target.kind === 'cdp'
+            ? target.label || `CDP: ${target.adapterId}`
+            : tabs.find((t) => t.id === target.tabId)?.label || 'Web-AI'
+        await applyBridgeCaptureResult(res, targetLabel)
 
         if (
           autoReplyReads &&
@@ -318,7 +353,7 @@ export function useBridgeTabs({
         }
       }
     },
-    [applyBridgeCaptureResult, showNotice]
+    [applyBridgeCaptureResult, showNotice, tabs]
   )
 
   const handleSendPrompt = useCallback(
@@ -326,6 +361,7 @@ export function useBridgeTabs({
       promptText: string
       includeContext: boolean
       includeInstructions: boolean
+      attachmentPaths?: string[]
       autoSend: boolean
       autoCapture?: boolean
       autoReplyReads?: boolean
@@ -354,7 +390,9 @@ export function useBridgeTabs({
           target,
           promptText: opts.promptText,
           contextItems,
+          attachmentPaths: opts.attachmentPaths,
           includeInstructions: opts.includeInstructions,
+          includeInit: opts.includeInstructions,
           autoSend: opts.autoSend
         })
         if (!res.ok) {
@@ -386,13 +424,17 @@ export function useBridgeTabs({
     setBridgeErrors([])
     try {
       const res = await window.elixir.captureFromTarget(target)
-      await applyBridgeCaptureResult(res)
+      const targetLabel =
+        target.kind === 'cdp'
+          ? target.label || `CDP: ${target.adapterId}`
+          : tabs.find((t) => t.id === target.tabId)?.label || 'Web-AI'
+      await applyBridgeCaptureResult(res, targetLabel)
     } catch (err: unknown) {
       setBridgeErrors([err instanceof Error ? err.message : 'Capture failed.'])
     } finally {
       setBridgeBusy(false)
     }
-  }, [applyBridgeCaptureResult, getActiveBridgeTarget, stopWatching])
+  }, [applyBridgeCaptureResult, getActiveBridgeTarget, stopWatching, tabs])
 
   const handlePasteAndStage = useCallback(async () => {
     setBridgeBusy(true)
@@ -404,7 +446,7 @@ export function useBridgeTabs({
         return
       }
       const res = await window.elixir.parseTextAndStage(clip, 'clipboard')
-      await applyBridgeCaptureResult(res)
+      await applyBridgeCaptureResult({ ...res, responseText: clip }, 'Clipboard')
     } catch (err: unknown) {
       setBridgeErrors([err instanceof Error ? err.message : 'Failed to parse clipboard.'])
     } finally {

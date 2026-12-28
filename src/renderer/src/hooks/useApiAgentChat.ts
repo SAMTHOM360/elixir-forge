@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ApiChatMessageDto } from '@shared/ipc'
+import type { ApiChatMessageDto, ProviderPublicDto } from '@shared/ipc'
 import type { ApiChatDisplayItem } from '../components/ApiChatPane'
 
 interface UseApiAgentChatOptions {
@@ -7,14 +7,26 @@ interface UseApiAgentChatOptions {
   showNotice: (msg: string) => void
   refreshStagingAndCheckpoints: () => Promise<void>
   refreshMemory: () => Promise<void>
+  onAssistantMessage?: (payload: {
+    id: string
+    content: string
+    engineLabel: string
+    tools?: string[]
+    staged?: string[]
+    applied?: string[]
+    error?: string
+  }) => void
 }
 
 export function useApiAgentChat({
   selectedRanges,
   showNotice,
   refreshStagingAndCheckpoints,
-  refreshMemory
+  refreshMemory,
+  onAssistantMessage
 }: UseApiAgentChatOptions) {
+  const [providers, setProviders] = useState<ProviderPublicDto[]>([])
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null)
   const [readyApiCount, setReadyApiCount] = useState<number>(0)
   const [apiChatActive, setApiChatActive] = useState<boolean>(false)
   const [apiDisplayMessages, setApiDisplayMessages] = useState<ApiChatDisplayItem[]>([])
@@ -28,12 +40,26 @@ export function useApiAgentChat({
   const activeApiToolsRef = useRef<string[]>([])
   const activeApiStagedRef = useRef<string[]>([])
 
+  const refreshProviders = useCallback(async () => {
+    try {
+      const provRes = await window.elixir.listProviders()
+      setProviders(provRes.providers)
+      const ready = provRes.providers.filter(
+        (p) => p.enabled && p.baseUrl.trim() && p.model.trim() && (!p.requiresKey || p.hasApiKey)
+      ).length
+      setReadyApiCount(ready)
+    } catch {
+      // Ignore transient IPC read errors.
+    }
+  }, [])
+
   useEffect(() => {
     let mounted = true
     window.elixir
       .listProviders()
       .then((provRes) => {
         if (!mounted) return
+        setProviders(provRes.providers)
         const ready = provRes.providers.filter(
           (p) => p.enabled && p.baseUrl.trim() && p.model.trim() && (!p.requiresKey || p.hasApiKey)
         ).length
@@ -73,6 +99,8 @@ export function useApiAgentChat({
       promptText: string
       includeContext: boolean
       includeMemory: boolean
+      attachmentPaths?: string[]
+      preferredProviderId?: string | null
     }): Promise<boolean> => {
       const runId = `run-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`
       activeApiRunIdRef.current = runId
@@ -97,33 +125,57 @@ export function useApiAgentChat({
               lineRange: lineRange.trim() || undefined
             }))
           : []
+        const preferred =
+          opts.preferredProviderId !== undefined
+            ? opts.preferredProviderId ?? undefined
+            : selectedProviderId ?? undefined
         const res = await window.elixir.runApiAgent({
           runId,
           history: apiHistory,
           userPrompt: opts.promptText,
           contextItems,
+          attachmentPaths: opts.attachmentPaths,
           includeMemory: opts.includeMemory,
+          preferredProviderId: preferred,
           maxSteps: 4
         })
 
         if (!res.ok) {
           setApiErrorText(res.error || 'API Agent failed.')
+          onAssistantMessage?.({
+            id: `${runId}-a-err`,
+            content: '',
+            engineLabel: 'API Router',
+            error: res.error || 'API Agent failed.'
+          })
           return false
         }
 
         setApiHistory((prev) => [...prev, ...res.newMessages])
+        const engineLabel = `${res.providerName ?? 'API'}${res.model ? ` · ${res.model}` : ''}`
+        const assistantContent = res.finalContent || '(Empty response)'
+        const errorMsg = res.errors.length > 0 ? res.errors.join(' | ') : undefined
         setApiDisplayMessages((prev) => [
           ...prev,
           {
             id: `${runId}-a`,
             role: 'assistant',
-            content: res.finalContent || '(Empty response)',
-            meta: `${res.providerName ?? 'API'} · ${res.model ?? ''}`,
+            content: assistantContent,
+            meta: engineLabel,
             tools: activeApiToolsRef.current,
             staged: res.stagedPaths,
-            error: res.errors.length > 0 ? res.errors.join(' | ') : undefined
+            error: errorMsg
           }
         ])
+        onAssistantMessage?.({
+          id: `${runId}-a`,
+          content: assistantContent,
+          engineLabel,
+          tools: activeApiToolsRef.current,
+          staged: res.stagedPaths,
+          applied: res.appliedPaths,
+          error: errorMsg
+        })
         if (res.appliedPaths && res.appliedPaths.length > 0) {
           await refreshStagingAndCheckpoints()
           showNotice(`API Agent auto-applied ${res.appliedPaths.length} edit(s) with checkpoint`)
@@ -135,7 +187,14 @@ export function useApiAgentChat({
         }
         return true
       } catch (err: unknown) {
-        setApiErrorText(err instanceof Error ? err.message : 'API Agent request failed.')
+        const msg = err instanceof Error ? err.message : 'API Agent request failed.'
+        setApiErrorText(msg)
+        onAssistantMessage?.({
+          id: `${runId}-a-err`,
+          content: '',
+          engineLabel: 'API Router',
+          error: msg
+        })
         return false
       } finally {
         activeApiRunIdRef.current = null
@@ -144,7 +203,15 @@ export function useApiAgentChat({
         setApiStreamingText('')
       }
     },
-    [apiHistory, refreshMemory, refreshStagingAndCheckpoints, selectedRanges, showNotice]
+    [
+      apiHistory,
+      onAssistantMessage,
+      refreshMemory,
+      refreshStagingAndCheckpoints,
+      selectedProviderId,
+      selectedRanges,
+      showNotice
+    ]
   )
 
   const handleAbortApiAgent = useCallback(() => {
@@ -161,6 +228,10 @@ export function useApiAgentChat({
   }, [])
 
   return {
+    providers,
+    selectedProviderId,
+    setSelectedProviderId,
+    refreshProviders,
     readyApiCount,
     setReadyApiCount,
     apiChatActive,

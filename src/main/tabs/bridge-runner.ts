@@ -203,6 +203,26 @@ export class BridgeRunner {
     let promptToInject = finalPrompt
     const maxInputChars = adapter.maxInputChars ?? DEFAULT_MAX_INPUT_CHARS
     const activeRoot = getActiveWorkspaceRoot()
+    const attachWarnings: string[] = []
+
+    if (activeRoot && input.attachmentPaths && input.attachmentPaths.length > 0) {
+      for (const rel of input.attachmentPaths.slice(0, 10)) {
+        const trimmed = rel.trim()
+        if (!trimmed) continue
+        try {
+          const attached = await this.attachFileToTarget(input.target, activeRoot, trimmed)
+          if (!attached.ok) {
+            attachWarnings.push(`Attach ${trimmed}: ${attached.reason || 'failed'}`)
+          } else {
+            await new Promise((r) => setTimeout(r, 250))
+          }
+        } catch (err: unknown) {
+          attachWarnings.push(
+            `Attach ${trimmed}: ${err instanceof Error ? err.message : 'failed'}`
+          )
+        }
+      }
+    }
 
     if (finalPrompt.length > maxInputChars && activeRoot) {
       const isInitOverflow = Boolean(input.includeInit || input.includeInstructions)
@@ -261,7 +281,7 @@ export class BridgeRunner {
     return {
       ok: Boolean(res?.ok),
       sent: Boolean(res?.sent),
-      reason: res?.reason,
+      reason: [res?.reason, ...attachWarnings].filter(Boolean).join(' | ') || undefined,
       charCount: finalPrompt.length
     }
   }
@@ -315,6 +335,7 @@ export class BridgeRunner {
       ...result,
       isGenerating,
       responseDigest,
+      responseText: pageText,
       limitWarning: finalLimit
     }
   }

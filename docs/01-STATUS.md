@@ -3,9 +3,9 @@
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-28
-- **Last Working State:** v3 Milestone 1 Complete on `exp/native-ua-google-login` (`typecheck` PASS, `npm test` 53/53 PASS across 28 suites, `build` clean). Added 4 persistent themes (`Midnight Cobalt`, `Obsidian`, `Void OLED`, `Arctic Frost`) with semantic CSS tokens, synced Monaco themes & `WebContentsView` bg color (`tabs:set-background`), VS Code–style `MenuBar.tsx` (`File | Edit | View (Theme ▸) | Terminal | Help (About)`), `tabs:toggle-devtools` (`F12`), and `AboutModal.tsx` — all gated inside `showingOverlay`.
+- **Last Working State:** v3 Milestone 2A Complete on `exp/native-ua-google-login` (`typecheck` PASS, `npm test` 53/53 PASS across 28 suites, `build` clean). Added `ProvidersDropdown.tsx` (`Web-AI`, `Playgrounds`, `API Providers` w/ `+ Add` | `Manage`), `UnifiedChatPane.tsx` (single primary native chat w/ context chips, TXT/image/PDF/MD/JSON attachments, `Init/Rules`, `Auto-Capture`, `Auto-Reply`, `Auto-Send`, streaming, clickable staged edit badges), optional **Open Login / Live View** drawer (`showingOverlay` preserved), and `attachmentPaths` / `responseText` backend wiring.
 - **Active Task:** v3 Unified Chat & Theme Roadmap (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, branch `exp/native-ua-google-login`).
-- **Next Immediate Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 2A — Single Unified Chat Window** (unified native chat pane + grouped `Web-AI / Playgrounds / API Providers` dropdown), then `2B` → `2C`.
+- **Next Immediate Step:** Execute `docs/06-V3-UNIFIED-CHAT-ROADMAP.md` **Milestone 2B — Scenario A: Ghost Headless Chrome + Cookie Sync**, then `2C`.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

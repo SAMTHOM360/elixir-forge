@@ -3,9 +3,11 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
+  Code2,
   Plug,
   Sparkles,
   Terminal,
+  X,
   Zap
 } from 'lucide-react'
 import type {
@@ -14,8 +16,6 @@ import type {
   CdpTargetDto,
   TaskMetaPatchDto
 } from '@shared/ipc'
-import ApiChatPane from './components/ApiChatPane'
-import BridgeComposer from './components/BridgeComposer'
 import CdpAttachModal from './components/CdpAttachModal'
 import CommandApprovalModal from './components/CommandApprovalModal'
 import AboutModal from './components/AboutModal'
@@ -25,9 +25,14 @@ import McpModal from './components/McpModal'
 import MenuBar from './components/MenuBar'
 import NewTabModal from './components/NewTabModal'
 import ProvidersModal from './components/ProvidersModal'
+import {
+  classifyAdapterCategory,
+  type ChatEngineTarget
+} from './components/ProvidersDropdown'
 import SharedMemoryPanel from './components/SharedMemoryPanel'
 import StagingPane from './components/StagingPane'
 import TerminalPane from './components/TerminalPane'
+import UnifiedChatPane, { type UnifiedChatMessage } from './components/UnifiedChatPane'
 import WebTabsViewport, { WebTabStrip } from './components/WebTabsPane'
 import WorkspacePane from './components/WorkspacePane'
 import { useApiAgentChat } from './hooks/useApiAgentChat'
@@ -46,6 +51,9 @@ export default function App() {
   const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false)
   const [aboutModalOpen, setAboutModalOpen] = useState<boolean>(false)
   const [menuOpen, setMenuOpen] = useState<boolean>(false)
+  const [providerDropdownOpen, setProviderDropdownOpen] = useState<boolean>(false)
+  const [liveViewMode, setLiveViewMode] = useState<'off' | 'split' | 'full'>('off')
+  const [unifiedMessages, setUnifiedMessages] = useState<UnifiedChatMessage[]>([])
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedTheme())
   const [connectedMcpCount, setConnectedMcpCount] = useState<number>(0)
 
@@ -87,12 +95,42 @@ export default function App() {
     }
   }, [])
 
+  const handleApiAssistantMessage = useCallback(
+    (payload: {
+      id: string
+      content: string
+      engineLabel: string
+      tools?: string[]
+      staged?: string[]
+      applied?: string[]
+      error?: string
+    }) => {
+      setUnifiedMessages((prev) => [
+        ...prev,
+        {
+          id: payload.id,
+          role: 'assistant',
+          content: payload.content,
+          engineLabel: payload.engineLabel,
+          engineCategory: 'api',
+          timestamp: new Date().toISOString(),
+          tools: payload.tools,
+          staged: payload.staged,
+          applied: payload.applied,
+          error: payload.error
+        }
+      ])
+    },
+    []
+  )
+
   const ws = useWorkspaceStaging({ showNotice })
   const api = useApiAgentChat({
     selectedRanges: ws.selectedRanges,
     showNotice,
     refreshStagingAndCheckpoints: ws.refreshStagingAndCheckpoints,
-    refreshMemory: ws.refreshMemory
+    refreshMemory: ws.refreshMemory,
+    onAssistantMessage: handleApiAssistantMessage
   })
 
   const aiResultHandlerRef = useRef<(markdown: string) => void>(() => {})
@@ -117,6 +155,45 @@ export default function App() {
     setApiChatActive(false)
   }, [setApiChatActive])
 
+  const handleBridgeAssistantCaptured = useCallback(
+    (payload: {
+      engineLabel: string
+      content: string
+      staged: string[]
+      applied: string[]
+      readCount: number
+      searchCount: number
+      limitWarning: string | null
+      errors: string[]
+    }) => {
+      const tools: string[] = []
+      if (payload.readCount > 0) tools.push(`${payload.readCount} read(s)`)
+      if (payload.searchCount > 0) tools.push(`${payload.searchCount} search(es)`)
+      const category =
+        payload.engineLabel.toLowerCase().includes('ai studio') ||
+        payload.engineLabel.toLowerCase().includes('cdp')
+          ? 'playground'
+          : 'web-ai'
+      setUnifiedMessages((prev) => [
+        ...prev,
+        {
+          id: `web-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+          role: 'assistant',
+          content: payload.content,
+          engineLabel: payload.engineLabel,
+          engineCategory: category,
+          timestamp: new Date().toISOString(),
+          tools: tools.length > 0 ? tools : undefined,
+          staged: payload.staged,
+          applied: payload.applied,
+          limitWarning: payload.limitWarning,
+          error: payload.errors.length > 0 ? payload.errors.join(' | ') : undefined
+        }
+      ])
+    },
+    []
+  )
+
   const bridge = useBridgeTabs({
     selectedRanges: ws.selectedRanges,
     showNotice,
@@ -124,15 +201,61 @@ export default function App() {
     refreshMemory: ws.refreshMemory,
     onCloseCenterOverlays: closeCenterOverlays,
     onLeaveApiChat: leaveApiChat,
-    onPendingCommand: term.setPendingApproval
+    onPendingCommand: term.setPendingApproval,
+    onAssistantCaptured: handleBridgeAssistantCaptured
   })
 
   aiResultHandlerRef.current = bridge.setFollowUpMarkdown
 
+  const selectedApiProvider = api.selectedProviderId
+    ? api.providers.find((p) => p.id === api.selectedProviderId) ?? null
+    : null
+
+  const activeEngine: ChatEngineTarget | null = api.apiChatActive
+    ? {
+        category: 'api',
+        kind: 'api',
+        providerId: api.selectedProviderId,
+        label: selectedApiProvider ? selectedApiProvider.name : 'Fallback Chain (Auto)',
+        model: selectedApiProvider?.model,
+        ready: selectedApiProvider
+          ? selectedApiProvider.enabled &&
+            Boolean(selectedApiProvider.baseUrl.trim()) &&
+            Boolean(selectedApiProvider.model.trim()) &&
+            (!selectedApiProvider.requiresKey || selectedApiProvider.hasApiKey)
+          : api.readyApiCount > 0
+      }
+    : bridge.cdpTarget
+      ? {
+          category: 'playground',
+          kind: 'cdp',
+          wsUrl: bridge.cdpTarget.wsUrl,
+          adapterId: bridge.cdpTarget.adapterId,
+          label: bridge.cdpTarget.title
+        }
+      : bridge.activeTabObj
+        ? {
+            category: classifyAdapterCategory(bridge.activeTabObj.adapterId),
+            kind: 'tab',
+            tabId: bridge.activeTabObj.id,
+            adapterId: bridge.activeTabObj.adapterId,
+            label: bridge.activeTabObj.label,
+            status: bridge.activeTabObj.status
+          }
+        : api.readyApiCount > 0
+          ? {
+              category: 'api',
+              kind: 'api',
+              providerId: null,
+              label: 'Fallback Chain (Auto)',
+              ready: true
+            }
+          : null
+
   const showingOverlay = Boolean(
-    ws.activeEdit ||
+    liveViewMode === 'off' ||
+      ws.activeEdit ||
       ws.previewFile ||
-      api.apiChatActive ||
       bridge.newTabModalOpen ||
       bridge.cdpModalOpen ||
       handoffModalOpen ||
@@ -140,6 +263,7 @@ export default function App() {
       mcpModalOpen ||
       aboutModalOpen ||
       menuOpen ||
+      providerDropdownOpen ||
       Boolean(term.pendingApproval)
   )
 
@@ -147,6 +271,81 @@ export default function App() {
     bridge
   const { setMemorySnapshot } = ws
   const { handleSendApiPrompt } = api
+
+  const handleUnifiedSend = useCallback(
+    async (opts: {
+      promptText: string
+      includeContext: boolean
+      includeInstructions: boolean
+      includeMemory: boolean
+      attachmentPaths: string[]
+      autoSend: boolean
+      autoCapture: boolean
+      autoReplyReads: boolean
+    }): Promise<boolean> => {
+      if (!activeEngine) return false
+      const contextLabels = opts.includeContext
+        ? Array.from(ws.selectedRanges.entries()).map(([rel, range]) => (range ? `${rel} (L${range})` : rel))
+        : []
+      const userMsgId = `u-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`
+      setUnifiedMessages((prev) => [
+        ...prev,
+        {
+          id: userMsgId,
+          role: 'user',
+          content: opts.promptText.trim() || '(Sent context / attachments)',
+          timestamp: new Date().toISOString(),
+          contextLabels,
+          attachments: opts.attachmentPaths
+        }
+      ])
+
+      if (activeEngine.category === 'api') {
+        return api.handleSendApiPrompt({
+          promptText: opts.promptText,
+          includeContext: opts.includeContext,
+          includeMemory: opts.includeMemory,
+          attachmentPaths: opts.attachmentPaths,
+          preferredProviderId: activeEngine.providerId
+        })
+      }
+
+      return bridge.handleSendPrompt({
+        promptText: opts.promptText,
+        includeContext: opts.includeContext,
+        includeInstructions: opts.includeInstructions,
+        attachmentPaths: opts.attachmentPaths,
+        autoSend: opts.autoSend,
+        autoCapture: opts.autoCapture,
+        autoReplyReads: opts.autoReplyReads
+      })
+    },
+    [activeEngine, api, bridge, ws.selectedRanges]
+  )
+
+  const handleOpenStagedFile = useCallback(
+    (relPath: string) => {
+      const pending = ws.pendingEdits.find((e) => e.relPath === relPath)
+      if (pending) {
+        ws.setPreviewFile(null)
+        ws.setActiveEditId(pending.id)
+      } else {
+        void ws.handlePreviewFile(relPath)
+      }
+    },
+    [ws]
+  )
+
+  const handleRemoveContextFile = useCallback(
+    (relPath: string) => {
+      ws.setSelectedRanges((prev) => {
+        const next = new Map(prev)
+        next.delete(relPath)
+        return next
+      })
+    },
+    [ws]
+  )
 
   const handleSwitchAndInjectHandoff = useCallback(
     async (opts: {
@@ -375,32 +574,12 @@ export default function App() {
           }
         />
 
-        {/* Center Panel: Live Isolated Web-AI Tabs / Monaco Diff / Preview */}
-        <main className="flex min-w-0 flex-1 flex-col bg-forge-bg">
-          <WebTabStrip
-            tabs={bridge.tabs}
-            activeTabId={bridge.activeTabId}
-            apiChatActive={api.apiChatActive}
-            readyApiCount={api.readyApiCount}
-            showingOverlay={Boolean(ws.activeEdit || ws.previewFile)}
-            onSelectTab={(id) => void bridge.handleSelectTab(id)}
-            onSelectApiChat={() => {
-              ws.setActiveEditId(null)
-              ws.setPreviewFile(null)
-              api.setApiChatActive(true)
-            }}
-            onHibernateTab={(id) => void bridge.handleHibernateTab(id)}
-            onCloseTab={(id) => void bridge.handleCloseTab(id)}
-            onOpenNewTabModal={() => {
-              bridge.setTabModalError(null)
-              bridge.setNewTabModalOpen(true)
-            }}
-          />
-
+        {/* Center Panel: Single Unified Chat / Optional Live View / Monaco Diff / Preview */}
+        <main className="relative flex min-w-0 flex-1 flex-col bg-forge-bg">
           {ws.activeEdit ? (
             <Suspense
               fallback={
-                <div className="flex flex-1 items-center justify-center bg-[#0b0e14] text-xs text-slate-400">
+                <div className="flex flex-1 items-center justify-center bg-forge-bg text-xs text-forge-muted">
                   Loading Monaco Diff Editor...
                 </div>
               }
@@ -429,61 +608,172 @@ export default function App() {
               onSaveWithCheckpoint={ws.handleSaveEditorWithCheckpoint}
               onClose={() => ws.setPreviewFile(null)}
             />
-          ) : api.apiChatActive ? (
-            <ApiChatPane
-              readyApiCount={api.readyApiCount}
-              selectedFileCount={ws.selectedRanges.size}
-              hasWorkspace={Boolean(ws.workspace)}
-              messages={api.apiDisplayMessages}
-              busy={api.apiBusy}
-              statusText={api.apiStatusText}
-              streamingText={api.apiStreamingText}
-              errorText={api.apiErrorText}
-              onSend={api.handleSendApiPrompt}
-              onAbort={api.handleAbortApiAgent}
-              onClear={api.clearApiChat}
-              onOpenProviders={() => setProvidersModalOpen(true)}
-            />
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <WebTabsViewport
-                tabs={bridge.tabs}
-                activeTabId={bridge.activeTabId}
-                showWebViewport={!showingOverlay}
-                onSelectTab={(id) => void bridge.handleSelectTab(id)}
-                onHibernateTab={(id) => void bridge.handleHibernateTab(id)}
-                onOpenNewTabModal={() => {
-                  bridge.setTabModalError(null)
-                  bridge.setNewTabModalOpen(true)
-                }}
-                onReload={(id) => void window.elixir.reloadTab(id)}
-                onBack={(id) => void window.elixir.navBackTab(id)}
-                onForward={(id) => void window.elixir.navForwardTab(id)}
-                onOpenExternal={(id) => void window.elixir.openTabExternal(id)}
-                onOpenCdpModal={() => bridge.setCdpModalOpen(true)}
-              />
-              <BridgeComposer
-                activeTargetLabel={bridge.activeTargetLabel}
-                isCdpTarget={Boolean(bridge.cdpTarget)}
-                selectedFileCount={ws.selectedRanges.size}
-                busy={bridge.bridgeBusy}
-                watching={bridge.watching}
-                watchStatus={bridge.watchStatus}
-                limitWarning={bridge.limitWarning}
-                followUpMarkdown={bridge.followUpMarkdown}
-                bridgeErrors={bridge.bridgeErrors}
-                onSendPrompt={bridge.handleSendPrompt}
-                onCaptureAndStage={bridge.handleCaptureAndStage}
-                onPasteAndStage={bridge.handlePasteAndStage}
-                onSendFollowUp={bridge.handleSendFollowUp}
-                onStopWatching={bridge.stopWatching}
-                onOpenCdpModal={() => bridge.setCdpModalOpen(true)}
-                onOpenHandoff={() => setHandoffModalOpen(true)}
-                onDismissAlerts={() => {
-                  bridge.setLimitWarning(null)
-                  bridge.setBridgeErrors([])
-                }}
-              />
+            <div className="flex min-h-0 flex-1 flex-row">
+              {liveViewMode !== 'full' && (
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <UnifiedChatPane
+                    hasWorkspace={Boolean(ws.workspace)}
+                    workspaceEntries={ws.workspace?.entries}
+                    selectedRanges={ws.selectedRanges}
+                    tabs={bridge.tabs}
+                    cdpTarget={bridge.cdpTarget}
+                    providers={api.providers}
+                    readyApiCount={api.readyApiCount}
+                    activeEngine={activeEngine}
+                    messages={unifiedMessages}
+                    busy={activeEngine?.category === 'api' ? api.apiBusy : bridge.bridgeBusy}
+                    watching={bridge.watching}
+                    watchStatus={bridge.watchStatus}
+                    apiStatusText={api.apiStatusText}
+                    apiStreamingText={api.apiStreamingText}
+                    apiErrorText={api.apiErrorText}
+                    limitWarning={bridge.limitWarning}
+                    followUpMarkdown={bridge.followUpMarkdown}
+                    bridgeErrors={bridge.bridgeErrors}
+                    onSelectTab={(id) => void bridge.handleSelectTab(id)}
+                    onSelectCdp={() => {
+                      api.setApiChatActive(false)
+                      closeCenterOverlays()
+                    }}
+                    onSelectApi={(providerId) => {
+                      bridge.stopWatching()
+                      closeCenterOverlays()
+                      api.setSelectedProviderId(providerId)
+                      api.setApiChatActive(true)
+                    }}
+                    onAddWebOrPlayground={() => {
+                      bridge.setTabModalError(null)
+                      bridge.setNewTabModalOpen(true)
+                    }}
+                    onManageWeb={() => {
+                      closeCenterOverlays()
+                      setLiveViewMode('full')
+                    }}
+                    onManagePlaygrounds={() => bridge.setCdpModalOpen(true)}
+                    onAddOrManageApi={() => setProvidersModalOpen(true)}
+                    liveViewMode={liveViewMode}
+                    onToggleSplitView={() => {
+                      closeCenterOverlays()
+                      setLiveViewMode((prev) => (prev === 'split' ? 'off' : 'split'))
+                    }}
+                    onOpenFullLiveView={() => {
+                      closeCenterOverlays()
+                      setLiveViewMode('full')
+                    }}
+                    onSendPrompt={handleUnifiedSend}
+                    onStop={() => {
+                      if (activeEngine?.category === 'api') api.handleAbortApiAgent()
+                      else bridge.stopWatching()
+                    }}
+                    onCaptureAndStage={() => void bridge.handleCaptureAndStage()}
+                    onPasteAndStage={() => void bridge.handlePasteAndStage()}
+                    onSendFollowUp={(md, send) => void bridge.handleSendFollowUp(md, send)}
+                    onOpenStagedFile={handleOpenStagedFile}
+                    onRemoveContextFile={handleRemoveContextFile}
+                    onOpenHandoff={() => setHandoffModalOpen(true)}
+                    onDismissAlerts={() => {
+                      bridge.setLimitWarning(null)
+                      bridge.setBridgeErrors([])
+                    }}
+                    onClearMessages={() => {
+                      setUnifiedMessages([])
+                      api.clearApiChat()
+                    }}
+                    onDropdownOpenChange={setProviderDropdownOpen}
+                  />
+                </div>
+              )}
+
+              {liveViewMode !== 'off' && (
+                <div
+                  className={`flex min-h-0 flex-col bg-forge-bg ${
+                    liveViewMode === 'split'
+                      ? 'w-[48%] min-w-[320px] max-w-[720px] shrink-0 border-l border-forge-border'
+                      : 'min-w-0 flex-1'
+                  }`}
+                >
+                  <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-forge-border bg-forge-panel px-2.5 text-[11px]">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-medium text-forge-text">
+                        {liveViewMode === 'split' ? 'Live Web (Split)' : 'Login / Live View'}
+                      </span>
+                      {liveViewMode === 'full' && (
+                        <span className="hidden text-[10px] text-forge-muted sm:inline">
+                          One-time sign-in, CAPTCHA & selector debugging
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void window.elixir.toggleTabDevTools(bridge.activeTabId ?? undefined)}
+                        className="flex items-center gap-1 rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-muted hover:text-forge-text"
+                        title="Toggle DevTools (F12)"
+                      >
+                        <Code2 className="h-3 w-3" />
+                        <span>F12</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLiveViewMode((prev) => (prev === 'split' ? 'full' : 'split'))
+                        }
+                        className="rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-text hover:border-forge-accent/50"
+                        title={
+                          liveViewMode === 'split'
+                            ? 'Expand to full center Login / Live View'
+                            : 'Dock side-by-side next to Unified Chat'
+                        }
+                      >
+                        {liveViewMode === 'split' ? 'Full' : 'Split'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLiveViewMode('off')}
+                        className="flex items-center gap-1 rounded border border-forge-accent/40 bg-forge-accent-soft px-2 py-0.5 text-[10px] font-medium text-forge-text hover:bg-forge-accent/25"
+                      >
+                        <X className="h-3 w-3" />
+                        <span>{liveViewMode === 'split' ? 'Hide' : 'Back'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  <WebTabStrip
+                    tabs={bridge.tabs}
+                    activeTabId={bridge.activeTabId}
+                    apiChatActive={false}
+                    readyApiCount={api.readyApiCount}
+                    showingOverlay={showingOverlay}
+                    onSelectTab={(id) => void bridge.handleSelectTab(id)}
+                    onSelectApiChat={() => {
+                      setLiveViewMode('off')
+                      api.setApiChatActive(true)
+                    }}
+                    onHibernateTab={(id) => void bridge.handleHibernateTab(id)}
+                    onCloseTab={(id) => void bridge.handleCloseTab(id)}
+                    onOpenNewTabModal={() => {
+                      bridge.setTabModalError(null)
+                      bridge.setNewTabModalOpen(true)
+                    }}
+                  />
+                  <WebTabsViewport
+                    tabs={bridge.tabs}
+                    activeTabId={bridge.activeTabId}
+                    showWebViewport={!showingOverlay}
+                    onSelectTab={(id) => void bridge.handleSelectTab(id)}
+                    onHibernateTab={(id) => void bridge.handleHibernateTab(id)}
+                    onOpenNewTabModal={() => {
+                      bridge.setTabModalError(null)
+                      bridge.setNewTabModalOpen(true)
+                    }}
+                    onReload={(id) => void window.elixir.reloadTab(id)}
+                    onBack={(id) => void window.elixir.navBackTab(id)}
+                    onForward={(id) => void window.elixir.navForwardTab(id)}
+                    onOpenExternal={(id) => void window.elixir.openTabExternal(id)}
+                    onOpenCdpModal={() => bridge.setCdpModalOpen(true)}
+                  />
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -581,7 +871,10 @@ export default function App() {
       {providersModalOpen && (
         <ProvidersModal
           onProvidersChanged={api.setReadyApiCount}
-          onClose={() => setProvidersModalOpen(false)}
+          onClose={() => {
+            setProvidersModalOpen(false)
+            void api.refreshProviders()
+          }}
         />
       )}
 

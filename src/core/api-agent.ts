@@ -37,6 +37,7 @@ export interface RunApiAgentInput {
   history: ChatMessage[]
   userPrompt: string
   contextItems?: ApiAgentContextItem[]
+  attachmentPaths?: string[]
   includeMemory?: boolean
   preferredProviderId?: string
   maxSteps?: number
@@ -186,6 +187,29 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
   if (input.rootDir && input.contextItems && input.contextItems.length > 0) {
     const ctx = await buildContextPromptPart(input.rootDir, input.contextItems)
     if (ctx) userParts.push(ctx)
+  }
+  if (input.rootDir && input.attachmentPaths && input.attachmentPaths.length > 0) {
+    const attachSections: string[] = []
+    for (const rel of input.attachmentPaths.slice(0, 10)) {
+      const trimmed = rel.trim()
+      if (!trimmed) continue
+      const ext = path.posix.extname(trimmed).toLowerCase()
+      if (ext === '.txt' || ext === '.md' || ext === '.json') {
+        try {
+          const file = await readTextPreserveEol(input.rootDir, trimmed)
+          if (file.sensitive) continue
+          const body = file.content.length > 24000 ? file.content.slice(0, 24000) + '\n... [truncated]' : file.content
+          attachSections.push(`### Attachment: \`${file.relPath}\`\n\`\`\n${body}\n\`\``)
+        } catch {
+          attachSections.push(`### Attachment: \`${trimmed}\`\n_Unreadable or outside workspace jail._`)
+        }
+      } else {
+        attachSections.push(`### Attachment: \`${trimmed}\`\n_Binary/media attachment (${ext || 'file'}) — not inlined for text-only API endpoint._`)
+      }
+    }
+    if (attachSections.length > 0) {
+      userParts.push(`Attachments:\n\n${attachSections.join('\n\n')}`)
+    }
   }
   if (input.userPrompt.trim()) {
     userParts.push(input.userPrompt.trim())
