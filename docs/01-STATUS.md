@@ -3,9 +3,9 @@
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2026-12-28
-- **Last Working State:** Rolled back Headless Ghost Chrome to Real System Chrome CDP (zero idle CPU, full GPU VSync) and completed **v3 Milestone 2C** on `exp/native-ua-google-login` (`typecheck` PASS, `npm test` 54/54 PASS across 28 suites, `build` clean). Added extensible `SiteAdapterControls` (`adapter-loader.ts` + `ai-studio.json`/`claude.json`/`chatgpt.json`), `buildReadEngineControlsScript` / `buildApplyEngineControlsScript` (`dom-scripts.ts`), `ENGINE_CONTROLS_*` IPC + `userData/engine-controls.json` persistence, contextual `Model ▾ / Think / Effort ▾ / Temp / System` controls in `UnifiedChatPane.tsx`, and `ApiAgent` overrides.
-- **Active Task:** v3 Unified Chat & Theme Roadmap (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, branch `exp/native-ua-google-login`) — Milestones `1`, `2A`, `2B->Real CDP`, `2C` complete.
-- **Next Immediate Step:** Live-verify Milestone 2C contextual controls & Real Chrome CDP in `npm run dev`, then commit & merge when ready.
+- **Last Working State:** Milestone 2C complete & committed (`14baa9b` on `exp/native-ua-google-login`, `typecheck` PASS, `npm test` 54/54 PASS across 28 suites, `build` clean). Rolled back Headless Ghost Chrome to lightweight Real System Chrome CDP (zero idle CPU, full GPU VSync), added extensible `SiteAdapterControls` (`adapter-loader.ts` + `ai-studio.json`/`claude.json`/`chatgpt.json`), `buildReadEngineControlsScript` / `buildApplyEngineControlsScript` (`dom-scripts.ts`), `ENGINE_CONTROLS_*` IPC, and contextual composer controls.
+- **Active Task:** Milestone 2D — Live Control Execution & Web-AI CDP/Anti-Detection Hardening (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`).
+- **Next Immediate Step:** Execute Task 2D.1 (fix Model/Effort live DOM dispatch & selectors for Claude/AI Studio/ChatGPT) -> Task 2D.2 (ChatGPT Google OAuth "JS turned off" fix & CDP support) -> Task 2D.3 (DeepSeek "Abnormal usage environment" anti-detection & CDP support).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

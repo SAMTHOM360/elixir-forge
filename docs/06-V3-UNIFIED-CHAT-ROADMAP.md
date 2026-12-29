@@ -3,10 +3,10 @@
 > **How AIs Use This Doc:** Check the **Progress Tracker** below first. Complete **only the next unchecked milestone** (unless told otherwise), check off completed boxes here + update `Current Milestone` & `Last Handoff Note`, verify `npm run typecheck && npm test && npm run build`, and wait for user review before committing.
 
 ## Live Progress Tracker
-- **Current Milestone:** `[x]` **v3 Roadmap Complete (`1`, `2A`, `2B->Real CDP Rollback`, `2C`)** — ready for live review & commit
-- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[x] 2A (Unified Chat Window)` -> `[x] 2B (Rolled back Ghost Headless -> Real System Chrome CDP)` -> `[x] 2C (Model, Thinking/Effort & Temperature Controls)`
+- **Current Milestone:** `[ ]` **2D — Live Control Execution & Web-AI CDP/Anti-Detection Hardening**
+- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[x] 2A (Unified Chat Window)` -> `[x] 2B (Rolled back Ghost Headless -> Real System Chrome CDP)` -> `[x] 2C (Model, Thinking/Effort & Temperature Controls)` -> `[ ] 2D (Live Control Reflection & Platform Hardening)`
 - **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, Milestone 1, Milestone 2A, Real Chrome CDP rollback, and Milestone 2C.
-- **Last Handoff Note:** Rolled back Headless Ghost Chrome (`ghost-cdp.ts`, `ghost-cdp-manager.ts`, `GHOST_*` IPC) back to lightweight Real System Chrome CDP (zero idle CPU, full GPU VSync) and completed **Milestone 2C** (`typecheck`, `npm test` 54/54, `build` clean). Added extensible `SiteAdapterControls` (`adapter-loader.ts` + `ai-studio.json`/`claude.json`/`chatgpt.json`), `buildReadEngineControlsScript` / `buildApplyEngineControlsScript` (`dom-scripts.ts`), `ENGINE_CONTROLS_*` IPC + atomic `userData/engine-controls.json` persistence, contextual `Model ▾ / Think / Effort ▾ / Temp / System` controls in `UnifiedChatPane.tsx`, and `ApiAgent` `modelOverride`/`temperature`/`systemPrompt` support.
+- **Last Handoff Note:** Milestone 2C committed (`14baa9b`). Live testing revealed 3 critical real-world items for 2D: (1) Model & Effort selection not executing in the live DOM/CDP, (2) ChatGPT Google OAuth BotGuard "JavaScript turned off" block on embedded view, and (3) DeepSeek "Abnormal usage environment" webview detection.
 
 ---
 
@@ -98,3 +98,28 @@ Expose native model + reasoning controls directly in the Unified Chat composer b
 - [x] Render compact contextual controls (`Model ▾`, `Think` / `Effort ▾`, `Temp`, `System`) right in the Unified Chat composer bar based on the active target's capabilities.
 - [x] Persist per-engine last selected model/thinking/temperature in `userData/engine-controls.json` and add unit tests for schema + control scripts (`tests/dom-scripts.test.ts`).
 - [x] Verify `npm run typecheck && npm test && npm run build`.
+
+---
+
+## Milestone 2D — Live Control Execution & Web-AI CDP/Anti-Detection Hardening (`[ ]` Active)
+Fix live control reflection and solve platform login/security blocks discovered during live testing.
+
+### Problem Statement
+1. **Model & Effort Change Not Reflecting Live:** Changing Model or Effort/Thinking in `UnifiedChatPane` updates local state and saves to `engine-controls.json`, but does not visibly trigger the dropdown/toggle in the underlying webview or Chrome CDP target.
+2. **ChatGPT Google OAuth Block in Embedded View:** When attempting "Sign in with Google" on ChatGPT, Google displays: *"The browser you’re using doesn’t support JavaScript, or has JavaScript turned off. To keep your Google Account secure, try signing in on a browser that has JavaScript turned on."*
+3. **DeepSeek Webview Environment Warning:** Opening DeepSeek shows: *"Abnormal usage environment. The current usage environment may pose data and privacy risks. For your security, we recommend using our official product."*
+
+### Milestone 2D Checklist
+- [ ] **Task 2D.1 — Fix Live Model/Effort DOM Reflection:**
+  - Trace `handleUpdateEngineControls` in `App.tsx` and `applyControlsToTarget` in `bridge-runner.ts`.
+  - Verify when user changes Model or Effort, `applyEngineControls` is actively dispatched to the live tab or attached CDP target with synthetic pointer/mouse events (`pointerdown`, `mousedown`, `mouseup`, `click`) and shadowRoot piercing.
+  - Update selectors in `adapters/ai-studio.json`, `adapters/claude.json`, and `adapters/chatgpt.json` to match live 2026 DOM elements.
+- [ ] **Task 2D.2 — ChatGPT Google OAuth & CDP Support:**
+  - Update `adapters/chatgpt.json` to `authMode: "cdp-recommended"`.
+  - Enable 1-click launch & attach for ChatGPT via Real System Chrome CDP (`127.0.0.1:9222`) so Google OAuth sign-in succeeds natively with full security compliance.
+  - Inject clean navigator property masks (`navigator.webdriver = false`, window.chrome stubs) into the embedded tab view.
+- [ ] **Task 2D.3 — DeepSeek Anti-Detection & CDP Support:**
+  - Update `adapters/deepseek.json` with `authMode: "cdp-recommended"`.
+  - Add anti-fingerprinting preload hooks in `src/main/tabs/tab-manager.ts` (masking `navigator.webdriver`, `navigator.languages`, `window.navigator.permissions`, and Electron-identifying user agent fragments on DeepSeek partitions).
+- [ ] **Task 2D.4 — Automated Verification & Build:**
+  - Run `npm run typecheck && npm test && npm run build` and live smoke test.
