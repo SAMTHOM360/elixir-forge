@@ -26,13 +26,11 @@ export const IPC_CHANNELS = {
   TABS_TOGGLE_DEVTOOLS: 'tabs:toggle-devtools',
   TABS_SET_BACKGROUND: 'tabs:set-background',
   TABS_STATE_CHANGED: 'tabs:state-changed',
+  ENGINE_CONTROLS_GET_ALL: 'engine-controls:get-all',
+  ENGINE_CONTROLS_SET: 'engine-controls:set',
+  ENGINE_CONTROLS_APPLY: 'engine-controls:apply',
   CDP_LAUNCH_CHROME: 'cdp:launch-chrome',
   CDP_LIST_TARGETS: 'cdp:list-targets',
-  GHOST_STATUS: 'ghost:status',
-  GHOST_SYNC_TAB: 'ghost:sync-tab',
-  GHOST_LOGIN_TAB: 'ghost:login-tab',
-  GHOST_STOP_TAB: 'ghost:stop-tab',
-  GHOST_STATE_CHANGED: 'ghost:state-changed',
   BRIDGE_SEND_PROMPT: 'bridge:send-prompt',
   BRIDGE_CAPTURE_STAGE: 'bridge:capture-stage',
   BRIDGE_PARSE_TEXT_STAGE: 'bridge:parse-text-stage',
@@ -170,6 +168,55 @@ export interface RestoreCheckpointResultDto {
   removed: string[]
 }
 
+export type AdapterThinkingModeDto = 'none' | 'toggle' | 'levels'
+
+export interface AdapterModelOptionDto {
+  id: string
+  label: string
+  badge?: string
+  matchText?: string
+}
+
+export interface AdapterControlSelectorsDto {
+  modelTrigger?: string
+  modelOption?: string
+  thinkingToggle?: string
+  thinkingTrigger?: string
+  thinkingOption?: string
+  temperatureInput?: string
+  systemPromptInput?: string
+}
+
+export interface SiteAdapterControlsDto {
+  models?: AdapterModelOptionDto[]
+  thinkingMode: AdapterThinkingModeDto
+  thinkingLabel?: string
+  thinkingLevels?: string[]
+  supportsTemperature?: boolean
+  temperatureMin?: number
+  temperatureMax?: number
+  temperatureStep?: number
+  defaultTemperature?: number
+  supportsSystemPrompt?: boolean
+  selectors?: AdapterControlSelectorsDto
+}
+
+export interface EngineControlValuesDto {
+  model?: string
+  thinkingEnabled?: boolean
+  thinkingLevel?: string
+  temperature?: number
+  systemPrompt?: string
+}
+
+export interface ApplyEngineControlsResultDto {
+  ok: boolean
+  applied: string[]
+  skipped: string[]
+  current?: EngineControlValuesDto
+  reason?: string
+}
+
 export interface SiteAdapterDto {
   schemaVersion: 1
   id: string
@@ -186,6 +233,7 @@ export interface SiteAdapterDto {
   }
   limitKeywords: string[]
   maxInputChars?: number
+  controls?: SiteAdapterControlsDto
   notes?: string
 }
 
@@ -243,28 +291,6 @@ export interface CdpTargetDto {
   title: string
   url: string
   webSocketDebuggerUrl: string
-}
-
-export type GhostProfileStateDto =
-  | 'stopped'
-  | 'starting'
-  | 'syncing'
-  | 'logging-in'
-  | 'ready'
-  | 'needs-login'
-  | 'error'
-
-export interface GhostTargetStatusDto {
-  accountId: string
-  adapterId: string
-  label: string
-  state: GhostProfileStateDto
-  port?: number
-  wsUrl?: string
-  targetUrl?: string
-  lastSyncedAt?: string
-  syncedCookieCount?: number
-  errorMessage?: string
 }
 
 export type BridgeTarget =
@@ -503,6 +529,9 @@ export interface ApiAgentRunInputDto {
   attachmentPaths?: string[]
   includeMemory?: boolean
   preferredProviderId?: string
+  modelOverride?: string
+  temperature?: number
+  systemPrompt?: string
   maxSteps?: number
 }
 
@@ -652,11 +681,6 @@ export interface ElixirApi {
   onTabsStateChanged: (listener: (snapshot: TabsSnapshotDto) => void) => () => void
   launchCdpChrome: (initialUrl?: string, port?: number) => Promise<{ executable: string; port: number }>
   listCdpTargets: (port?: number) => Promise<CdpTargetDto[]>
-  getGhostStatuses: () => Promise<GhostTargetStatusDto[]>
-  syncGhostTab: (tabId: string) => Promise<GhostTargetStatusDto>
-  loginGhostTab: (tabId: string) => Promise<GhostTargetStatusDto>
-  stopGhostTab: (tabId: string) => Promise<GhostTargetStatusDto[]>
-  onGhostStateChanged: (listener: (statuses: GhostTargetStatusDto[]) => void) => () => void
   sendPromptToTarget: (input: BridgeSendInputDto) => Promise<BridgeSendResultDto>
   captureFromTarget: (
     target: BridgeTarget,
@@ -708,4 +732,14 @@ export interface ElixirApi {
   testMcpServer: (input: { id?: string; config?: SaveMcpServerInputDto }) => Promise<McpTestResultDto>
   refreshMcpServers: () => Promise<McpListResultDto>
   listSkills: () => Promise<SkillDescriptorDto[]>
+  getAllEngineControls: () => Promise<Record<string, EngineControlValuesDto>>
+  setEngineControls: (
+    engineKey: string,
+    values: EngineControlValuesDto
+  ) => Promise<Record<string, EngineControlValuesDto>>
+  applyEngineControls: (input: {
+    engineKey: string
+    target: BridgeTarget
+    values: EngineControlValuesDto
+  }) => Promise<ApplyEngineControlsResultDto>
 }

@@ -3,10 +3,10 @@
 > **How AIs Use This Doc:** Check the **Progress Tracker** below first. Complete **only the next unchecked milestone** (unless told otherwise), check off completed boxes here + update `Current Milestone` & `Last Handoff Note`, verify `npm run typecheck && npm test && npm run build`, and wait for user review before committing.
 
 ## Live Progress Tracker
-- **Current Milestone:** `[ ]` **2C — Per-Backend Model, Thinking / Effort & Temperature Controls** (Milestone 2B Complete & Live Verified!)
-- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[x] 2A (Unified Chat Window)` -> `[x] 2B (Scenario A: Ghost Headless CDP + Cookie Sync)` -> `[ ] 2C (Model, Thinking/Effort & Temperature Controls)`
-- **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, Milestone 1, Milestone 2A, and Milestone 2B.
-- **Last Handoff Note:** Milestone 2B complete & **live verified on Ubuntu 22** (zero taskbar icon, zero `[7, Permission denied]`, AI Studio replied `Hello! How can I help you with your workspace today?` in 5.1s directly inside Unified Chat). Added SwiftShader WebGL flags, launch-time clean `--user-agent` (`resolveCleanChromeUserAgent`), `1280x900` screen metrics (`applyCleanScreenMetrics`), `Chrome Login` + `Resume Ghost` live cookie handoff, SPA input-hydration wait in `GhostCdpManager.runSync`, and brief hydration retry in `BridgeRunner.sendPrompt`. Next: Milestone 2C.
+- **Current Milestone:** `[x]` **v3 Roadmap Complete (`1`, `2A`, `2B->Real CDP Rollback`, `2C`)** — ready for live review & commit
+- **Overall Sequence:** `[x] 1 (Themes + Menu Bar)` -> `[x] 2A (Unified Chat Window)` -> `[x] 2B (Rolled back Ghost Headless -> Real System Chrome CDP)` -> `[x] 2C (Model, Thinking/Effort & Temperature Controls)`
+- **Branch Note:** Experimental branch `exp/native-ua-google-login` holds `init-prompt.ts` 3-backtick fix, native Electron UA, `F12` DevTools shortcut, Milestone 1, Milestone 2A, Real Chrome CDP rollback, and Milestone 2C.
+- **Last Handoff Note:** Rolled back Headless Ghost Chrome (`ghost-cdp.ts`, `ghost-cdp-manager.ts`, `GHOST_*` IPC) back to lightweight Real System Chrome CDP (zero idle CPU, full GPU VSync) and completed **Milestone 2C** (`typecheck`, `npm test` 54/54, `build` clean). Added extensible `SiteAdapterControls` (`adapter-loader.ts` + `ai-studio.json`/`claude.json`/`chatgpt.json`), `buildReadEngineControlsScript` / `buildApplyEngineControlsScript` (`dom-scripts.ts`), `ENGINE_CONTROLS_*` IPC + atomic `userData/engine-controls.json` persistence, contextual `Model ▾ / Think / Effort ▾ / Temp / System` controls in `UnifiedChatPane.tsx`, and `ApiAgent` `modelOverride`/`temperature`/`systemPrompt` support.
 
 ---
 
@@ -58,7 +58,8 @@ Render in the Unified Chat header/composer bar with 3 clear sections, each havin
 
 ---
 
-## Milestone 2B — Scenario A: Ghost Headless Chrome + Cookie Sync (`[x]` Complete — Live Verified on Ubuntu 22)
+## Milestone 2B — Scenario A: Ghost Headless Chrome + Cookie Sync (`[x]` Rolled Back to Real Chrome CDP Scenario B)
+> **Architectural Pivot:** Headless Ghost Chrome (`--headless=new` + SwiftShader) caused heavy CPU spikes without VSync. Rolled back cleanly to **Real System Chrome CDP** (`launchSystemChromeForCdp` on port `9222` with full GPU acceleration and zero idle CPU).
 Solve Google AI Studio's embedded `[7, "The caller does not have permission"]` RPC block *without* leaving an ugly extra Chrome window on the OS taskbar/dock.
 
 ### Architecture
@@ -76,7 +77,7 @@ Solve Google AI Studio's embedded `[7, "The caller does not have permission"]` R
 
 ---
 
-## Milestone 2C — Per-Backend Model, Thinking / Effort & Temperature Controls (`[ ]` Not Started)
+## Milestone 2C — Per-Backend Model, Thinking / Effort & Temperature Controls (`[x]` Complete)
 Expose native model + reasoning controls directly in the Unified Chat composer bar, adapting dynamically to the selected provider/adapter.
 
 ### Observed Live Controls (Reference From Screenshots)
@@ -92,8 +93,8 @@ Expose native model + reasoning controls directly in the Unified Chat composer b
 - **Future Placeholders (Context Only):** `Groq Playground`, `HuggingFace Playground` — keep capability schema extensible (`controls` metadata in `SiteAdapter` / provider config) without building them yet.
 
 ### Milestone 2C Checklist
-- [ ] Extend `SiteAdapter` schema (`src/core/adapter-loader.ts`) with optional `controls` descriptors (supported model presets/selectors, `thinkingMode`: `'none' | 'toggle' | 'levels'`, `supportsTemperature`, `supportsSystemPrompt`).
-- [ ] Add DOM/CDP scripts in `src/core/dom-scripts.ts` to read and apply selected model, `Think` toggle, `Effort` / `Thinking level`, and `Temperature` on supported Web-AI / Playground targets.
-- [ ] Render compact contextual controls (`Model ▾`, `Think` / `Effort ▾`, `Temp`) right in the Unified Chat composer bar based on the active target's capabilities.
-- [ ] Persist per-engine last selected model/thinking/temperature in `userData` and add unit tests for schema + control scripts.
-- [ ] Verify `npm run typecheck && npm test && npm run build`.
+- [x] Extend `SiteAdapter` schema (`src/core/adapter-loader.ts`) with optional `controls` descriptors (supported model presets/selectors, `thinkingMode`: `'none' | 'toggle' | 'levels'`, `supportsTemperature`, `supportsSystemPrompt`).
+- [x] Add DOM/CDP scripts in `src/core/dom-scripts.ts` to read and apply selected model, `Think` toggle, `Effort` / `Thinking level`, and `Temperature` on supported Web-AI / Playground targets.
+- [x] Render compact contextual controls (`Model ▾`, `Think` / `Effort ▾`, `Temp`, `System`) right in the Unified Chat composer bar based on the active target's capabilities.
+- [x] Persist per-engine last selected model/thinking/temperature in `userData/engine-controls.json` and add unit tests for schema + control scripts (`tests/dom-scripts.test.ts`).
+- [x] Verify `npm run typecheck && npm test && npm run build`.

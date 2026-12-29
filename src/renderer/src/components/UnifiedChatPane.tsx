@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Bot,
+  Brain,
   Camera,
   Check,
+  ChevronDown,
   ClipboardPaste,
   Copy,
+  Cpu,
   Eraser,
   Eye,
   FileDiff,
@@ -16,10 +19,11 @@ import {
   Loader2,
   PanelRight,
   Paperclip,
-  RefreshCw,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Square,
+  Thermometer,
   User,
   Wrench,
   X,
@@ -27,9 +31,10 @@ import {
 } from 'lucide-react'
 import type {
   BrowserTabDto,
+  EngineControlValuesDto,
   FileNode,
-  GhostTargetStatusDto,
-  ProviderPublicDto
+  ProviderPublicDto,
+  SiteAdapterDto
 } from '@shared/ipc'
 import ProvidersDropdown, {
   type ChatEngineCategory,
@@ -85,13 +90,14 @@ interface UnifiedChatPaneProps {
   hasWorkspace: boolean
   workspaceEntries?: FileNode[]
   selectedRanges: Map<string, string>
+  adapters: SiteAdapterDto[]
   tabs: BrowserTabDto[]
-  ghostStatuses?: GhostTargetStatusDto[]
-  ghostSyncingTabId?: string | null
   cdpTarget: { wsUrl: string; title: string; adapterId: string } | null
   providers: ProviderPublicDto[]
   readyApiCount: number
   activeEngine: ChatEngineTarget | null
+  controlValues: EngineControlValuesDto
+  onUpdateControls: (patch: Partial<EngineControlValuesDto>, applyLive?: boolean) => void
   messages: UnifiedChatMessage[]
   busy: boolean
   watching: boolean
@@ -112,8 +118,6 @@ interface UnifiedChatPaneProps {
   liveViewMode: 'off' | 'split' | 'full'
   onToggleSplitView: () => void
   onOpenFullLiveView: () => void
-  onSyncGhostTab?: (tabId: string) => void
-  onLoginGhostTab?: (tabId: string) => void
   onSendPrompt: (opts: {
     promptText: string
     includeContext: boolean
@@ -140,13 +144,14 @@ export default function UnifiedChatPane({
   hasWorkspace,
   workspaceEntries,
   selectedRanges,
+  adapters,
   tabs,
-  ghostStatuses = [],
-  ghostSyncingTabId = null,
   cdpTarget,
   providers,
   readyApiCount,
   activeEngine,
+  controlValues,
+  onUpdateControls,
   messages,
   busy,
   watching,
@@ -167,8 +172,6 @@ export default function UnifiedChatPane({
   liveViewMode,
   onToggleSplitView,
   onOpenFullLiveView,
-  onSyncGhostTab,
-  onLoginGhostTab,
   onSendPrompt,
   onStop,
   onCaptureAndStage,
@@ -193,13 +196,34 @@ export default function UnifiedChatPane({
   const [attachQuery, setAttachQuery] = useState('')
   const [copiedFollowUp, setCopiedFollowUp] = useState(false)
   const [providerMenuOpen, setProviderMenuOpen] = useState(false)
+  const [controlMenuOpen, setControlMenuOpen] = useState<'model' | 'thinking' | 'temp' | 'system' | null>(null)
+  const [apiModelsList, setApiModelsList] = useState<string[]>([])
+  const [apiModelsLoading, setApiModelsLoading] = useState(false)
+  const [customModelInput, setCustomModelInput] = useState('')
 
   const endRef = useRef<HTMLDivElement | null>(null)
   const attachPopoverRef = useRef<HTMLDivElement | null>(null)
+  const controlsBarRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    onDropdownOpenChange?.(providerMenuOpen || attachOpen)
-  }, [attachOpen, onDropdownOpenChange, providerMenuOpen])
+    onDropdownOpenChange?.(providerMenuOpen || attachOpen || controlMenuOpen !== null)
+  }, [attachOpen, controlMenuOpen, onDropdownOpenChange, providerMenuOpen])
+
+  useEffect(() => {
+    setControlMenuOpen(null)
+    setApiModelsList([])
+  }, [activeEngine?.kind, activeEngine?.label])
+
+  useEffect(() => {
+    if (!controlMenuOpen) return
+    const handleOutside = (ev: MouseEvent) => {
+      if (controlsBarRef.current && !controlsBarRef.current.contains(ev.target as Node)) {
+        setControlMenuOpen(null)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [controlMenuOpen])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -232,19 +256,35 @@ export default function UnifiedChatPane({
   const isApiTarget = activeEngine?.category === 'api'
   const isWebOrPlayground =
     activeEngine?.category === 'web-ai' || activeEngine?.category === 'playground'
-  const activePlaygroundTabId =
-    activeEngine?.category === 'playground' && activeEngine.kind === 'tab'
-      ? activeEngine.tabId
+  const activeAdapter =
+    activeEngine && activeEngine.kind !== 'api'
+      ? adapters.find((a) => a.id === activeEngine.adapterId) ?? null
       : null
-  const activeGhostStatus = activePlaygroundTabId
-    ? ghostStatuses.find((g) => g.accountId === activePlaygroundTabId) ?? null
-    : null
-  const isGhostSyncing =
-    Boolean(activePlaygroundTabId && ghostSyncingTabId === activePlaygroundTabId) ||
-    activeGhostStatus?.state === 'starting' ||
-    activeGhostStatus?.state === 'syncing'
+  const adapterControls = activeAdapter?.controls ?? null
+  const activeApiProviderObj =
+    activeEngine?.kind === 'api' && activeEngine.providerId
+      ? providers.find((p) => p.id === activeEngine.providerId) ?? null
+      : null
   const activeRunning = busy || watching
   const selectedItems = Array.from(selectedRanges.entries())
+
+  const fetchApiModelsIfNeeded = async () => {
+    if (!activeApiProviderObj || apiModelsLoading || apiModelsList.length > 0) return
+    setApiModelsLoading(true)
+    try {
+      const res = await window.elixir.listProviderModels({
+        id: activeApiProviderObj.id,
+        baseUrl: activeApiProviderObj.baseUrl
+      })
+      if (res.ok && res.models.length > 0) {
+        setApiModelsList(res.models.slice(0, 50))
+      }
+    } catch {
+      // Ignore probe errors; custom model input still works.
+    } finally {
+      setApiModelsLoading(false)
+    }
+  }
 
   const allErrors = [...bridgeErrors, ...(apiErrorText ? [apiErrorText] : [])]
 
@@ -295,7 +335,6 @@ export default function UnifiedChatPane({
         <div className="flex min-w-0 items-center gap-2">
           <ProvidersDropdown
             tabs={tabs}
-            ghostStatuses={ghostStatuses}
             cdpTarget={cdpTarget}
             providers={providers}
             readyApiCount={readyApiCount}
@@ -318,64 +357,13 @@ export default function UnifiedChatPane({
                 : activeEngine.kind === 'cdp'
                   ? 'CDP Bridge'
                   : activeEngine.category === 'playground'
-                    ? activeGhostStatus?.state === 'ready'
-                      ? 'Ghost Ready'
-                      : activeGhostStatus?.state === 'logging-in'
-                        ? 'Chrome Login Open'
-                        : activeGhostStatus?.state === 'needs-login'
-                          ? 'Login Needed'
-                          : activeGhostStatus?.state === 'syncing' || activeGhostStatus?.state === 'starting'
-                            ? 'Ghost Syncing'
-                            : 'Ghost Playground'
+                    ? 'Playground'
                     : 'Web-AI'}
             </span>
           )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {activePlaygroundTabId && onLoginGhostTab && activeGhostStatus?.state !== 'logging-in' && (
-            <button
-              type="button"
-              disabled={isGhostSyncing}
-              onClick={() => onLoginGhostTab(activePlaygroundTabId)}
-              className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-medium transition disabled:opacity-50 ${
-                activeGhostStatus?.state === 'needs-login' || activeGhostStatus?.state === 'error'
-                  ? 'border-amber-500/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                  : 'border-forge-border bg-forge-elevated text-forge-text hover:border-forge-accent/50'
-              }`}
-              title="Open real Chrome once on this isolated Ghost profile to sign in natively (auto-resumes silent Ghost mode on close)"
-            >
-              <Globe className="h-3 w-3 text-cyan-400" />
-              <span>Chrome Login</span>
-            </button>
-          )}
-          {activePlaygroundTabId && onSyncGhostTab && (
-            <button
-              type="button"
-              disabled={isGhostSyncing}
-              onClick={() => onSyncGhostTab(activePlaygroundTabId)}
-              className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-medium transition disabled:opacity-50 ${
-                activeGhostStatus?.state === 'logging-in'
-                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                  : 'border-forge-border bg-forge-elevated text-forge-muted hover:border-forge-accent/50 hover:text-forge-text'
-              }`}
-              title={
-                activeGhostStatus?.state === 'logging-in'
-                  ? 'Close the Chrome login window and switch back to silent Ghost Headless mode'
-                  : activeGhostStatus?.errorMessage ||
-                    'Re-sync Electron partition cookies & restart Ghost Headless Chrome'
-              }
-            >
-              <RefreshCw className={`h-3 w-3 ${isGhostSyncing ? 'animate-spin' : ''}`} />
-              <span>
-                {activeGhostStatus?.state === 'logging-in'
-                  ? 'Resume Ghost'
-                  : isGhostSyncing
-                    ? 'Syncing'
-                    : 'Re-sync'}
-              </span>
-            </button>
-          )}
           {(isWebOrPlayground || tabs.length > 0) && (
             <>
               <button
@@ -442,43 +430,8 @@ export default function UnifiedChatPane({
       </div>
 
       {/* Compact Alerts & Status Strip */}
-      {(limitWarning ||
-        allErrors.length > 0 ||
-        watching ||
-        (busy && apiStatusText) ||
-        followUpMarkdown ||
-        (activePlaygroundTabId &&
-          (activeGhostStatus?.state === 'logging-in' || activeGhostStatus?.state === 'needs-login'))) && (
+      {(limitWarning || allErrors.length > 0 || watching || (busy && apiStatusText) || followUpMarkdown) && (
         <div className="shrink-0 space-y-1.5 border-b border-forge-border bg-forge-panel/40 px-3 py-2">
-          {activePlaygroundTabId && activeGhostStatus?.state === 'logging-in' && onSyncGhostTab && (
-            <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
-              <span className="min-w-0">
-                Chrome login window is open. Sign into Google, then close Chrome or click{' '}
-                <strong className="font-semibold">Resume Ghost</strong>.
-              </span>
-              <button
-                type="button"
-                onClick={() => onSyncGhostTab(activePlaygroundTabId)}
-                className="shrink-0 rounded border border-emerald-400/45 bg-emerald-500/25 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/35"
-              >
-                Resume Ghost
-              </button>
-            </div>
-          )}
-          {activePlaygroundTabId && activeGhostStatus?.state === 'needs-login' && onLoginGhostTab && (
-            <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
-              <span className="min-w-0">
-                Google sign-in required for Ghost Chrome. Sign in once using real Chrome:
-              </span>
-              <button
-                type="button"
-                onClick={() => onLoginGhostTab(activePlaygroundTabId)}
-                className="shrink-0 rounded border border-amber-400/45 bg-amber-500/25 px-2.5 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/35"
-              >
-                Chrome Login
-              </button>
-            </div>
-          )}
           {limitWarning && (
             <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
               <div className="flex min-w-0 items-center gap-1.5">
@@ -760,6 +713,295 @@ export default function UnifiedChatPane({
       {/* Unified Composer Bar */}
       <div className="shrink-0 border-t border-forge-border bg-forge-panel/60 px-3 py-2.5">
         <div className="mx-auto max-w-3xl space-y-2">
+          {/* Contextual Model / Thinking / Effort / Temperature Controls */}
+          {activeEngine && (isApiTarget || adapterControls) && (
+            <div ref={controlsBarRef} className="relative flex flex-wrap items-center gap-1.5">
+              {/* Model Selector */}
+              {(isApiTarget || (adapterControls?.models && adapterControls.models.length > 0)) && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = controlMenuOpen === 'model' ? null : 'model'
+                      setControlMenuOpen(next)
+                      if (next === 'model' && isApiTarget) void fetchApiModelsIfNeeded()
+                    }}
+                    className="flex items-center gap-1 rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-text transition hover:border-forge-accent/50"
+                    title="Select model for active engine"
+                  >
+                    <Cpu className="h-3 w-3 text-forge-accent" />
+                    <span className="max-w-[140px] truncate font-medium">
+                      {controlValues.model ||
+                        (isApiTarget
+                          ? activeApiProviderObj?.model || 'Auto Model'
+                          : adapterControls?.models?.[0]?.label || 'Default Model')}
+                    </span>
+                    <ChevronDown className="h-2.5 w-2.5 text-forge-muted" />
+                  </button>
+                  {controlMenuOpen === 'model' && (
+                    <div className="absolute bottom-full left-0 z-50 mb-1.5 w-64 overflow-hidden rounded-lg border border-forge-border bg-forge-panel shadow-2xl">
+                      <div className="border-b border-forge-border px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-forge-muted">
+                        Model
+                      </div>
+                      <div className="max-h-48 overflow-y-auto p-1">
+                        {adapterControls?.models?.map((m) => {
+                          const active = (controlValues.model || adapterControls.models?.[0]?.id) === m.id
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                onUpdateControls({ model: m.id }, true)
+                                setControlMenuOpen(null)
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] ${
+                                active
+                                  ? 'bg-forge-accent-soft text-forge-text'
+                                  : 'text-forge-muted hover:bg-forge-elevated hover:text-forge-text'
+                              }`}
+                            >
+                              <span className="truncate">{m.label}</span>
+                              <div className="flex items-center gap-1">
+                                {m.badge && (
+                                  <span className="rounded bg-forge-bg px-1 py-0.5 text-[9px]">
+                                    {m.badge}
+                                  </span>
+                                )}
+                                {active && <Check className="h-3 w-3 text-forge-accent" />}
+                              </div>
+                            </button>
+                          )
+                        })}
+                        {isApiTarget && (
+                          <div className="space-y-1 p-1">
+                            {apiModelsLoading && (
+                              <p className="px-1 text-[10px] text-forge-muted">Loading models…</p>
+                            )}
+                            {apiModelsList.map((mId) => {
+                              const active = (controlValues.model || activeApiProviderObj?.model) === mId
+                              return (
+                                <button
+                                  key={mId}
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateControls({ model: mId }, false)
+                                    setControlMenuOpen(null)
+                                  }}
+                                  className={`flex w-full items-center justify-between rounded px-2 py-1 text-left font-mono text-[10px] ${
+                                    active
+                                      ? 'bg-forge-accent-soft text-forge-text'
+                                      : 'text-forge-muted hover:bg-forge-elevated hover:text-forge-text'
+                                  }`}
+                                >
+                                  <span className="truncate">{mId}</span>
+                                  {active && <Check className="h-3 w-3 text-forge-accent" />}
+                                </button>
+                              )
+                            })}
+                            <div className="flex gap-1 pt-1">
+                              <input
+                                type="text"
+                                value={customModelInput}
+                                onChange={(e) => setCustomModelInput(e.target.value)}
+                                placeholder="Custom model id…"
+                                className="min-w-0 flex-1 rounded border border-forge-border bg-forge-bg px-1.5 py-0.5 font-mono text-[10px] text-forge-text focus:border-forge-accent/60 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (customModelInput.trim()) {
+                                    onUpdateControls({ model: customModelInput.trim() }, false)
+                                    setCustomModelInput('')
+                                    setControlMenuOpen(null)
+                                  }
+                                }}
+                                className="rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-text hover:border-forge-accent/50"
+                              >
+                                Set
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Think Toggle (e.g. ChatGPT) */}
+              {adapterControls?.thinkingMode === 'toggle' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateControls({ thinkingEnabled: !controlValues.thinkingEnabled }, true)
+                  }
+                  className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] transition ${
+                    controlValues.thinkingEnabled
+                      ? 'border-forge-accent/55 bg-forge-accent-soft text-forge-text'
+                      : 'border-forge-border bg-forge-elevated text-forge-muted hover:text-forge-text'
+                  }`}
+                  title={`Toggle ${adapterControls.thinkingLabel || 'Think'} mode`}
+                >
+                  <Brain className="h-3 w-3 text-forge-accent" />
+                  <span>
+                    {adapterControls.thinkingLabel || 'Think'}:{' '}
+                    {controlValues.thinkingEnabled ? 'On' : 'Off'}
+                  </span>
+                </button>
+              )}
+
+              {/* Effort / Thinking Level Selector (e.g. Claude / AI Studio) */}
+              {adapterControls?.thinkingMode === 'levels' &&
+                adapterControls.thinkingLevels &&
+                adapterControls.thinkingLevels.length > 0 && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setControlMenuOpen((v) => (v === 'thinking' ? null : 'thinking'))
+                      }
+                      className="flex items-center gap-1 rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-text transition hover:border-forge-accent/50"
+                      title={`Select ${adapterControls.thinkingLabel || 'Thinking'}`}
+                    >
+                      <Brain className="h-3 w-3 text-forge-accent" />
+                      <span>
+                        {adapterControls.thinkingLabel || 'Thinking'}:{' '}
+                        <strong>
+                          {controlValues.thinkingLevel || adapterControls.thinkingLevels[0]}
+                        </strong>
+                      </span>
+                      <ChevronDown className="h-2.5 w-2.5 text-forge-muted" />
+                    </button>
+                    {controlMenuOpen === 'thinking' && (
+                      <div className="absolute bottom-full left-0 z-50 mb-1.5 w-44 overflow-hidden rounded-lg border border-forge-border bg-forge-panel p-1 shadow-2xl">
+                        {adapterControls.thinkingLevels.map((lvl) => {
+                          const active =
+                            (controlValues.thinkingLevel || adapterControls.thinkingLevels?.[0]) ===
+                            lvl
+                          return (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => {
+                                onUpdateControls({ thinkingLevel: lvl }, true)
+                                setControlMenuOpen(null)
+                              }}
+                              className={`flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] ${
+                                active
+                                  ? 'bg-forge-accent-soft text-forge-text'
+                                  : 'text-forge-muted hover:bg-forge-elevated hover:text-forge-text'
+                              }`}
+                            >
+                              <span>{lvl}</span>
+                              {active && <Check className="h-3 w-3 text-forge-accent" />}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {/* Temperature Control (AI Studio + API) */}
+              {(isApiTarget || adapterControls?.supportsTemperature) && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setControlMenuOpen((v) => (v === 'temp' ? null : 'temp'))}
+                    className="flex items-center gap-1 rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-text transition hover:border-forge-accent/50"
+                    title="Adjust sampling temperature"
+                  >
+                    <Thermometer className="h-3 w-3 text-amber-400" />
+                    <span>
+                      Temp:{' '}
+                      <strong>
+                        {(
+                          controlValues.temperature ??
+                          adapterControls?.defaultTemperature ??
+                          0.7
+                        ).toFixed(1)}
+                      </strong>
+                    </span>
+                  </button>
+                  {controlMenuOpen === 'temp' && (
+                    <div className="absolute bottom-full left-0 z-50 mb-1.5 w-52 rounded-lg border border-forge-border bg-forge-panel p-2.5 shadow-2xl">
+                      <div className="mb-1.5 flex items-center justify-between text-[10px] text-forge-muted">
+                        <span>Temperature</span>
+                        <span className="font-mono text-forge-text">
+                          {(
+                            controlValues.temperature ??
+                            adapterControls?.defaultTemperature ??
+                            0.7
+                          ).toFixed(1)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={adapterControls?.temperatureMin ?? 0}
+                        max={adapterControls?.temperatureMax ?? 2}
+                        step={adapterControls?.temperatureStep ?? 0.1}
+                        value={
+                          controlValues.temperature ??
+                          adapterControls?.defaultTemperature ??
+                          0.7
+                        }
+                        onChange={(e) =>
+                          onUpdateControls({ temperature: Number(e.target.value) }, !isApiTarget)
+                        }
+                        className="w-full accent-indigo-400"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* System Prompt Control (AI Studio + API) */}
+              {(isApiTarget || adapterControls?.supportsSystemPrompt) && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setControlMenuOpen((v) => (v === 'system' ? null : 'system'))}
+                    className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] transition ${
+                      controlValues.systemPrompt?.trim()
+                        ? 'border-forge-accent/55 bg-forge-accent-soft text-forge-text'
+                        : 'border-forge-border bg-forge-elevated text-forge-muted hover:text-forge-text'
+                    }`}
+                    title="Edit per-engine System Instructions"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                    <span>System{controlValues.systemPrompt?.trim() ? ' •' : ''}</span>
+                  </button>
+                  {controlMenuOpen === 'system' && (
+                    <div className="absolute bottom-full left-0 z-50 mb-1.5 w-72 rounded-lg border border-forge-border bg-forge-panel p-2.5 shadow-2xl">
+                      <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-forge-muted">
+                        <span>System Instructions</span>
+                        {!isApiTarget && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateControls({ systemPrompt: controlValues.systemPrompt ?? '' }, true)
+                              setControlMenuOpen(null)
+                            }}
+                            className="rounded border border-forge-border bg-forge-elevated px-1.5 py-0.5 text-[9px] text-forge-text hover:border-forge-accent/50"
+                          >
+                            Apply Live
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={controlValues.systemPrompt ?? ''}
+                        onChange={(e) => onUpdateControls({ systemPrompt: e.target.value }, false)}
+                        placeholder="Optional custom system instructions…"
+                        className="w-full resize-none rounded border border-forge-border bg-forge-bg p-1.5 text-[11px] text-forge-text placeholder:text-forge-muted focus:border-forge-accent/60 focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Context & Attachment Chips */}
           {(selectedItems.length > 0 || attachments.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5">

@@ -1,4 +1,4 @@
-import type { SiteAdapterSelectors } from './adapter-loader'
+import type { SiteAdapterControls, SiteAdapterSelectors } from './adapter-loader'
 
 interface DomElementLike {
   tagName?: string
@@ -559,4 +559,307 @@ export function buildAttachFileScript(
     base64Data: file.base64Data
   })
   return `(${browserAttachFile.toString()})(${cfg})`
+}
+
+export interface EngineControlValues {
+  model?: string
+  thinkingEnabled?: boolean
+  thinkingLevel?: string
+  temperature?: number
+  systemPrompt?: string
+}
+
+export interface ApplyEngineControlsResult {
+  ok: boolean
+  applied: string[]
+  skipped: string[]
+  current: EngineControlValues
+}
+
+function browserReadEngineControls(cfg: {
+  controls: SiteAdapterControls
+}): EngineControlValues {
+  const g = globalThis as unknown as BrowserGlobalLike
+  const doc = g.document
+  type QueryRoot = { querySelectorAll: (sel: string) => ArrayLike<DomElementLike>; querySelector?: (sel: string) => DomElementLike | null }
+  const collectRoots = (): QueryRoot[] => {
+    const roots: QueryRoot[] = [doc]
+    const seen = new Set<QueryRoot>([doc])
+    for (let i = 0; i < roots.length; i += 1) {
+      const els = Array.from(roots[i].querySelectorAll('*'))
+      for (const el of els) {
+        const sr = el.shadowRoot
+        if (sr && !seen.has(sr)) {
+          seen.add(sr)
+          roots.push(sr)
+        }
+      }
+    }
+    return roots
+  }
+  const findFirst = (selectorList: string | undefined): DomElementLike | null => {
+    if (!selectorList) return null
+    const roots = collectRoots()
+    const parts = selectorList.split(',').map((s) => s.trim()).filter(Boolean)
+    for (const sel of parts) {
+      for (const root of roots) {
+        try {
+          const el = root.querySelector ? root.querySelector(sel) : Array.from(root.querySelectorAll(sel))[0]
+          if (el) return el
+        } catch {
+          // Ignore invalid selector fragment
+        }
+      }
+    }
+    return null
+  }
+
+  const sels = cfg.controls.selectors || {}
+  const out: EngineControlValues = {}
+
+  const modelEl = findFirst(sels.modelTrigger)
+  if (modelEl && modelEl.textContent) {
+    out.model = modelEl.textContent.trim().slice(0, 80)
+  }
+
+  if (cfg.controls.thinkingMode === 'toggle') {
+    const toggleEl = findFirst(sels.thinkingToggle)
+    if (toggleEl) {
+      const pressed = toggleEl.getAttribute?.('aria-pressed')
+      const state = toggleEl.getAttribute?.('data-state')
+      out.thinkingEnabled =
+        pressed === 'true' || state === 'on' || state === 'checked' || state === 'active'
+    }
+  } else if (cfg.controls.thinkingMode === 'levels') {
+    const levelEl = findFirst(sels.thinkingTrigger)
+    if (levelEl && levelEl.textContent) {
+      out.thinkingLevel = levelEl.textContent.trim().slice(0, 40)
+    }
+  }
+
+  if (cfg.controls.supportsTemperature) {
+    const tempEl = findFirst(sels.temperatureInput)
+    if (tempEl && typeof tempEl.value === 'string' && tempEl.value !== '') {
+      const num = Number(tempEl.value)
+      if (Number.isFinite(num)) out.temperature = num
+    }
+  }
+
+  if (cfg.controls.supportsSystemPrompt) {
+    const sysEl = findFirst(sels.systemPromptInput)
+    if (sysEl && typeof sysEl.value === 'string') {
+      out.systemPrompt = sysEl.value
+    }
+  }
+
+  return out
+}
+
+async function browserApplyEngineControls(cfg: {
+  controls: SiteAdapterControls
+  values: EngineControlValues
+}): Promise<ApplyEngineControlsResult> {
+  const g = globalThis as unknown as BrowserGlobalLike
+  const doc = g.document
+  const applied: string[] = []
+  const skipped: string[] = []
+
+  type QueryRoot = { querySelectorAll: (sel: string) => ArrayLike<DomElementLike>; querySelector?: (sel: string) => DomElementLike | null }
+  const collectRoots = (): QueryRoot[] => {
+    const roots: QueryRoot[] = [doc]
+    const seen = new Set<QueryRoot>([doc])
+    for (let i = 0; i < roots.length; i += 1) {
+      const els = Array.from(roots[i].querySelectorAll('*'))
+      for (const el of els) {
+        const sr = el.shadowRoot
+        if (sr && !seen.has(sr)) {
+          seen.add(sr)
+          roots.push(sr)
+        }
+      }
+    }
+    return roots
+  }
+
+  const findFirst = (selectorList: string | undefined): DomElementLike | null => {
+    if (!selectorList) return null
+    const roots = collectRoots()
+    const parts = selectorList.split(',').map((s) => s.trim()).filter(Boolean)
+    for (const sel of parts) {
+      for (const root of roots) {
+        try {
+          const el = root.querySelector ? root.querySelector(sel) : Array.from(root.querySelectorAll(sel))[0]
+          if (el) return el
+        } catch {
+          // Ignore invalid selector fragment
+        }
+      }
+    }
+    return null
+  }
+
+  const findAll = (selectorList: string | undefined): DomElementLike[] => {
+    if (!selectorList) return []
+    const roots = collectRoots()
+    const parts = selectorList.split(',').map((s) => s.trim()).filter(Boolean)
+    const found: DomElementLike[] = []
+    for (const sel of parts) {
+      for (const root of roots) {
+        try {
+          Array.from(root.querySelectorAll(sel)).forEach((el) => found.push(el))
+        } catch {
+          // Ignore invalid selector fragment
+        }
+      }
+    }
+    return found
+  }
+
+  const pickOptionByText = (selectorList: string | undefined, targetText: string): DomElementLike | null => {
+    const needle = targetText.trim().toLowerCase()
+    if (!needle) return null
+    const items = findAll(selectorList)
+    let partial: DomElementLike | null = null
+    for (const item of items) {
+      const text = (item.textContent || '').trim().toLowerCase()
+      if (!text) continue
+      if (text === needle) return item
+      if (!partial && text.includes(needle)) partial = item
+    }
+    return partial
+  }
+
+  const setNativeValue = (el: DomElementLike, val: string): void => {
+    const tag = (el.tagName || '').toUpperCase()
+    const proto = tag === 'TEXTAREA' ? g.HTMLTextAreaElement.prototype : g.HTMLInputElement.prototype
+    const desc = Object.getOwnPropertyDescriptor(proto, 'value')
+    if (desc && desc.set) desc.set.call(el, val)
+    else el.value = val
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+
+  const sels = cfg.controls.selectors || {}
+  const values = cfg.values || {}
+
+  if (values.model) {
+    const preset = (cfg.controls.models || []).find(
+      (m) => m.id === values.model || m.label === values.model
+    )
+    const matchText = preset?.matchText || preset?.label || values.model
+    const trigger = findFirst(sels.modelTrigger)
+    if (trigger) {
+      trigger.click?.()
+      await new Promise((r) => setTimeout(r, 200))
+      const opt = pickOptionByText(sels.modelOption, matchText)
+      if (opt) {
+        opt.click?.()
+        applied.push(`model:${matchText}`)
+        await new Promise((r) => setTimeout(r, 120))
+      } else {
+        skipped.push(`model-option-not-found:${matchText}`)
+      }
+    } else {
+      skipped.push('model-trigger-not-found')
+    }
+  }
+
+  if (cfg.controls.thinkingMode === 'toggle' && typeof values.thinkingEnabled === 'boolean') {
+    const toggleEl = findFirst(sels.thinkingToggle)
+    if (toggleEl) {
+      const pressed = toggleEl.getAttribute?.('aria-pressed')
+      const state = toggleEl.getAttribute?.('data-state')
+      const isActive =
+        pressed === 'true' || state === 'on' || state === 'checked' || state === 'active'
+      if (isActive !== values.thinkingEnabled) {
+        toggleEl.click?.()
+        applied.push(`thinking:${values.thinkingEnabled ? 'on' : 'off'}`)
+      }
+    } else {
+      skipped.push('thinking-toggle-not-found')
+    }
+  } else if (cfg.controls.thinkingMode === 'levels' && values.thinkingLevel) {
+    const trigger = findFirst(sels.thinkingTrigger)
+    if (trigger) {
+      trigger.click?.()
+      await new Promise((r) => setTimeout(r, 200))
+      const opt = pickOptionByText(sels.thinkingOption, values.thinkingLevel)
+      if (opt) {
+        opt.click?.()
+        applied.push(`thinkingLevel:${values.thinkingLevel}`)
+        await new Promise((r) => setTimeout(r, 120))
+      } else {
+        skipped.push(`thinking-option-not-found:${values.thinkingLevel}`)
+      }
+    } else {
+      skipped.push('thinking-trigger-not-found')
+    }
+  }
+
+  if (cfg.controls.supportsTemperature && typeof values.temperature === 'number' && Number.isFinite(values.temperature)) {
+    const tempEl = findFirst(sels.temperatureInput)
+    if (tempEl) {
+      const min = cfg.controls.temperatureMin ?? 0
+      const max = cfg.controls.temperatureMax ?? 2
+      const clamped = Math.max(min, Math.min(max, values.temperature))
+      setNativeValue(tempEl, String(clamped))
+      applied.push(`temperature:${clamped}`)
+    } else {
+      skipped.push('temperature-input-not-found')
+    }
+  }
+
+  if (cfg.controls.supportsSystemPrompt && typeof values.systemPrompt === 'string') {
+    const sysEl = findFirst(sels.systemPromptInput)
+    if (sysEl) {
+      setNativeValue(sysEl, values.systemPrompt)
+      applied.push('systemPrompt')
+    } else {
+      skipped.push('system-prompt-not-found')
+    }
+  }
+
+  const current: EngineControlValues = {}
+  const modelAfter = findFirst(sels.modelTrigger)
+  if (modelAfter && modelAfter.textContent) current.model = modelAfter.textContent.trim().slice(0, 80)
+  if (cfg.controls.thinkingMode === 'toggle') {
+    const t = findFirst(sels.thinkingToggle)
+    if (t) {
+      const p = t.getAttribute?.('aria-pressed')
+      const s = t.getAttribute?.('data-state')
+      current.thinkingEnabled = p === 'true' || s === 'on' || s === 'checked' || s === 'active'
+    }
+  } else if (cfg.controls.thinkingMode === 'levels') {
+    const l = findFirst(sels.thinkingTrigger)
+    if (l && l.textContent) current.thinkingLevel = l.textContent.trim().slice(0, 40)
+  }
+  if (cfg.controls.supportsTemperature) {
+    const t = findFirst(sels.temperatureInput)
+    if (t && typeof t.value === 'string' && t.value !== '') {
+      const n = Number(t.value)
+      if (Number.isFinite(n)) current.temperature = n
+    }
+  }
+  if (cfg.controls.supportsSystemPrompt) {
+    const s = findFirst(sels.systemPromptInput)
+    if (s && typeof s.value === 'string') current.systemPrompt = s.value
+  }
+
+  return {
+    ok: applied.length > 0 || skipped.length === 0,
+    applied,
+    skipped,
+    current
+  }
+}
+
+export function buildReadEngineControlsScript(controls: SiteAdapterControls): string {
+  return `(${browserReadEngineControls.toString()})(${JSON.stringify({ controls })})`
+}
+
+export function buildApplyEngineControlsScript(
+  controls: SiteAdapterControls,
+  values: EngineControlValues
+): string {
+  return `(${browserApplyEngineControls.toString()})(${JSON.stringify({ controls, values })})`
 }

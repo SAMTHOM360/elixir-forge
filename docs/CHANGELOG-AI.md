@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-28 | Gemini (via webcode) | Section(s): 01, 04, 06, v3 Milestone 2C (Ghost Rollback to Real CDP + Per-Backend Model/Thinking/Temperature Controls)
+- **Files:** `src/core/adapter-loader.ts`, `adapters/{ai-studio,claude,chatgpt}.json`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/tabs/bridge-runner.ts`, `src/main/ipc/{tabs,providers}.ts`, `src/core/api-agent.ts`, `src/renderer/src/hooks/useApiAgentChat.ts`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/renderer/src/App.tsx`, `tests/dom-scripts.test.ts`, `docs/*` (removed `src/core/ghost-cdp.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `tests/ghost-cdp.test.ts`)
+- **Summary:**
+  - Rolled back Headless Ghost Chrome (`ghost-cdp*`, `GHOST_*` IPC) back to lightweight Real System Chrome CDP (`launchSystemChromeForCdp` on port 9222, full GPU VSync, zero idle CPU spikes).
+  - Extended `SiteAdapter` (`SiteAdapterControls`: `models`, `thinkingMode`, `thinkingLevels`, `supportsTemperature`, `supportsSystemPrompt`, `selectors`) and populated `ai-studio.json`, `claude.json`, and `chatgpt.json`; added shadowRoot-piercing `buildReadEngineControlsScript` and `buildApplyEngineControlsScript` in `dom-scripts.ts` + unit tests in `tests/dom-scripts.test.ts`.
+  - Added `ENGINE_CONTROLS_*` IPC + atomic `userData/engine-controls.json` persistence, contextual `Model ▾`, `Think` / `Effort ▾`, `Temp`, and `System` controls in `UnifiedChatPane.tsx` (with `showingOverlay` tracking), and `modelOverride`/`temperature`/`systemPrompt` forwarding in `ApiAgent`.
+- **Cross-Deps Impacted:** `04-web-tab-bridge` (`SiteAdapterControls`, `engine-controls:*` IPC; removed `ghost:*`) and `06-api-router` (`ApiAgentRunInputDto` optional `modelOverride`/`temperature`/`systemPrompt`) -> updated `docs/03-DEPENDENCIES.md`.
+- **Verified:** Ubuntu 22 [x] (`typecheck`, `npm test` 54/54 in 725ms, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Live-verify Real Chrome CDP + Milestone 2C contextual controls in `npm run dev`, then commit & merge when ready.
+
 ### 2026-12-28 | Gemini (via webcode) | Section(s): 04, v3 Milestone 2B Complete (BotGuard [7] Solved in Ghost Headless Chrome)
 - **Files:** `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `src/main/tabs/bridge-runner.ts`, `docs/06-V3-UNIFIED-CHAT-ROADMAP.md`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
 - **Summary:**

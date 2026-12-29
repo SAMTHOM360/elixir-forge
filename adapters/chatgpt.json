@@ -21,5 +21,16 @@
     "too many requests",
     "try again later"
   ],
+  "controls": {
+    "thinkingMode": "toggle",
+    "thinkingLabel": "Think",
+    "supportsTemperature": false,
+    "supportsSystemPrompt": false,
+    "selectors": {
+      "modelTrigger": "button[data-testid='model-switcher-dropdown-button'], button[aria-label*='Model selector' i]",
+      "modelOption": "[role='menuitem'], [role='option']",
+      "thinkingToggle": "button[data-testid='composer-button-reason'], button[aria-label*='Think' i], button[aria-label*='Reason' i]"
+    }
+  },
   "notes": "Starter adapter for ChatGPT web. Supports isolated partitions or Chrome CDP attach."
 }

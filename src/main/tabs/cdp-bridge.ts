@@ -1,11 +1,6 @@
-import { execFile, spawn } from 'node:child_process'
-import { access, readdir } from 'node:fs/promises'
-import { promisify } from 'node:util'
-
-const execFileAsync = promisify(execFile)
-import net from 'node:net'
+import { spawn } from 'node:child_process'
+import { access } from 'node:fs/promises'
 import path from 'node:path'
-import { sanitizeHeadlessUserAgent, type CdpCookieParam } from '@core/ghost-cdp'
 
 export interface CdpTargetInfo {
   id: string
@@ -136,60 +131,10 @@ export async function launchSystemChromeForCdp(
   return { executable }
 }
 
-/** Allocates an ephemeral free TCP port bound exclusively to 127.0.0.1. */
-export async function findFreeLoopbackPort(): Promise<number> {
-  return new Promise<number>((resolve, reject) => {
-    const server = net.createServer()
-    server.unref()
-    server.on('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address()
-      if (!addr || typeof addr === 'string') {
-        server.close(() => reject(new Error('Failed to allocate loopback port.')))
-        return
-      }
-      const { port } = addr
-      server.close((err) => {
-        if (err) reject(err)
-        else resolve(port)
-      })
-    })
-  })
-}
-
-/** Opens a new page target inside an already-running loopback CDP browser. */
-export async function createCdpTarget(port: number, url = 'about:blank'): Promise<CdpTargetInfo> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 3000)
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, {
-      method: 'PUT',
-      signal: controller.signal
-    })
-    if (!res.ok) {
-      throw new Error(`CDP /json/new HTTP ${res.status}`)
-    }
-    const item = (await res.json()) as Record<string, unknown>
-    if (typeof item.webSocketDebuggerUrl !== 'string') {
-      throw new Error('CDP /json/new returned no webSocketDebuggerUrl.')
-    }
-    return {
-      id: String(item.id ?? ''),
-      title: String(item.title ?? url),
-      url: String(item.url ?? url),
-      webSocketDebuggerUrl: String(item.webSocketDebuggerUrl),
-      type: String(item.type ?? 'page')
-    }
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-/** Sends a single CDP command over a loopback WebSocket and returns the raw result object. */
-export async function sendCdpCommand<T = Record<string, unknown>>(
+/** Executes a JS expression inside an attached Chrome CDP target using Node's native WebSocket. */
+export async function evalInCdpTarget<T = unknown>(
   wsUrl: string,
-  method: string,
-  params: Record<string, unknown> = {},
+  expression: string,
   timeoutMs = 10000
 ): Promise<T> {
   const parsed = new URL(wsUrl)
@@ -210,7 +155,7 @@ export async function sendCdpCommand<T = Record<string, unknown>>(
       } catch {
         // Ignore close errors
       }
-      reject(new Error(`CDP command "${method}" timed out.`))
+      reject(new Error('CDP evaluation timed out.'))
     }, timeoutMs)
 
     const finish = (err: Error | null, value?: T) => {
@@ -230,8 +175,12 @@ export async function sendCdpCommand<T = Record<string, unknown>>(
       ws.send(
         JSON.stringify({
           id: msgId,
-          method,
-          params
+          method: 'Runtime.evaluate',
+          params: {
+            expression,
+            awaitPromise: true,
+            returnByValue: true
+          }
         })
       )
     })
@@ -241,14 +190,25 @@ export async function sendCdpCommand<T = Record<string, unknown>>(
         const data = JSON.parse(String(event.data)) as {
           id?: number
           error?: { message?: string }
-          result?: T
+          result?: {
+            exceptionDetails?: { text?: string; exception?: { description?: string } }
+            result?: { value?: T }
+          }
         }
         if (data.id !== msgId) return
         if (data.error) {
-          finish(new Error(data.error.message || `CDP protocol error (${method})`))
+          finish(new Error(data.error.message || 'CDP protocol error'))
           return
         }
-        finish(null, data.result as T)
+        if (data.result?.exceptionDetails) {
+          const msg =
+            data.result.exceptionDetails.exception?.description ||
+            data.result.exceptionDetails.text ||
+            'CDP script exception'
+          finish(new Error(msg))
+          return
+        }
+        finish(null, data.result?.result?.value)
       } catch (err: unknown) {
         finish(err instanceof Error ? err : new Error('Failed to parse CDP response'))
       }
@@ -258,219 +218,4 @@ export async function sendCdpCommand<T = Record<string, unknown>>(
       finish(new Error('Failed to connect to Chrome CDP WebSocket.'))
     })
   })
-}
-
-/** Pushes serialized Electron cookies into Chrome via CDP `Storage.setCookies`. */
-export async function setCdpCookies(
-  wsUrl: string,
-  cookies: CdpCookieParam[],
-  timeoutMs = 10000
-): Promise<void> {
-  if (cookies.length === 0) return
-  try {
-    await sendCdpCommand(wsUrl, 'Storage.setCookies', { cookies }, timeoutMs)
-  } catch {
-    // Fallback for older Chromium builds that expose cookies only via Network domain.
-    await sendCdpCommand(wsUrl, 'Network.setCookies', { cookies }, timeoutMs)
-  }
-}
-
-/** Reads all cookies from a running CDP target and normalizes them into CookieParam entries. */
-export async function getCdpCookies(
-  wsUrl: string,
-  timeoutMs = 10000
-): Promise<CdpCookieParam[]> {
-  let rawCookies: Array<Record<string, unknown>> = []
-  try {
-    const res = await sendCdpCommand<{ cookies?: Array<Record<string, unknown>> }>(
-      wsUrl,
-      'Storage.getCookies',
-      {},
-      timeoutMs
-    )
-    rawCookies = res?.cookies ?? []
-  } catch {
-    const res = await sendCdpCommand<{ cookies?: Array<Record<string, unknown>> }>(
-      wsUrl,
-      'Network.getAllCookies',
-      {},
-      timeoutMs
-    )
-    rawCookies = res?.cookies ?? []
-  }
-
-  const out: CdpCookieParam[] = []
-  for (const c of rawCookies) {
-    const name = typeof c.name === 'string' ? c.name.trim() : ''
-    const value = typeof c.value === 'string' ? c.value : ''
-    const domain = typeof c.domain === 'string' ? c.domain : ''
-    if (!name || !domain) continue
-    const isHost = name.startsWith('__Host-')
-    const param: CdpCookieParam = {
-      name,
-      value,
-      path: isHost ? '/' : typeof c.path === 'string' ? c.path : '/',
-      secure: Boolean(c.secure) || isHost || name.startsWith('__Secure-'),
-      httpOnly: Boolean(c.httpOnly)
-    }
-    if (isHost) {
-      param.url = `https://${domain.replace(/^\.+/, '')}/`
-    } else {
-      param.domain = domain
-    }
-    if (c.sameSite === 'Strict' || c.sameSite === 'Lax' || c.sameSite === 'None') {
-      param.sameSite = c.sameSite
-      if (c.sameSite === 'None') param.secure = true
-    }
-    if (!c.session && typeof c.expires === 'number' && Number.isFinite(c.expires) && c.expires > 0) {
-      param.expires = Math.floor(c.expires)
-    }
-    out.push(param)
-  }
-  return out
-}
-
-/** Overrides HeadlessChrome UA and Sec-CH-UA client hints to match normal desktop Chrome. */
-export async function applyCleanChromeUserAgentOverride(
-  wsUrl: string,
-  timeoutMs = 5000
-): Promise<void> {
-  const ver = await sendCdpCommand<{ product?: string; userAgent?: string }>(
-    wsUrl,
-    'Browser.getVersion',
-    {},
-    timeoutMs
-  ).catch(() => null)
-  const rawUa = ver?.userAgent
-  if (!rawUa) return
-  const cleanUa = sanitizeHeadlessUserAgent(rawUa)
-  const majorMatch = cleanUa.match(/Chrome\/(\d+)/)
-  const major = majorMatch?.[1] ?? '131'
-  const fullVersion = ver?.product?.replace(/^Chrome\//, '') || `${major}.0.0.0`
-  const platformName =
-    process.platform === 'win32'
-      ? 'Windows'
-      : process.platform === 'darwin'
-        ? 'macOS'
-        : 'Linux'
-
-  await sendCdpCommand(
-    wsUrl,
-    'Emulation.setUserAgentOverride',
-    {
-      userAgent: cleanUa,
-      userAgentMetadata: {
-        brands: [
-          { brand: 'Chromium', version: major },
-          { brand: 'Google Chrome', version: major },
-          { brand: 'Not_A Brand', version: '24' }
-        ],
-        fullVersionList: [
-          { brand: 'Chromium', version: fullVersion },
-          { brand: 'Google Chrome', version: fullVersion },
-          { brand: 'Not_A Brand', version: '24.0.0.0' }
-        ],
-        platform: platformName,
-        platformVersion: '',
-        architecture: process.arch === 'arm64' ? 'arm' : 'x86',
-        model: '',
-        mobile: false
-      }
-    },
-    timeoutMs
-  ).catch(() => {}) // Non-fatal if target rejects metadata
-}
-
-const cachedUaByExe = new Map<string, string>()
-
-/** Resolves a genuine desktop Chrome User-Agent matching the installed Chrome major version. */
-export async function resolveCleanChromeUserAgent(executable: string): Promise<string | null> {
-  const cached = cachedUaByExe.get(executable)
-  if (cached) return cached
-
-  let major: string | null = null
-  try {
-    if (process.platform === 'win32') {
-      const entries = await readdir(path.dirname(executable))
-      const verDir = entries.find((e) => /^\d+\.\d+\.\d+\.\d+$/.test(e))
-      if (verDir) major = verDir.split('.')[0]
-    } else {
-      const { stdout } = await execFileAsync(executable, ['--version'], { timeout: 2500 })
-      const m = stdout.match(/(\d+)\.\d+\.\d+\.\d+/)
-      if (m) major = m[1]
-    }
-  } catch {
-    // Fall back to CDP Browser.getVersion override after spawn.
-  }
-
-  if (!major) return null
-  const osToken =
-    process.platform === 'win32'
-      ? 'Windows NT 10.0; Win64; x64'
-      : process.platform === 'darwin'
-        ? 'Macintosh; Intel Mac OS X 10_15_7'
-        : 'X11; Linux x86_64'
-  const ua = `Mozilla/5.0 (${osToken}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`
-  cachedUaByExe.set(executable, ua)
-  return ua
-}
-
-/** Sets realistic desktop screen dimensions so headless pages do not expose 800x600. */
-export async function applyCleanScreenMetrics(
-  wsUrl: string,
-  width = 1280,
-  height = 900,
-  timeoutMs = 5000
-): Promise<void> {
-  await sendCdpCommand(
-    wsUrl,
-    'Emulation.setDeviceMetricsOverride',
-    {
-      width,
-      height,
-      screenWidth: width,
-      screenHeight: height,
-      deviceScaleFactor: 1,
-      mobile: false
-    },
-    timeoutMs
-  ).catch(() => {})
-}
-
-/** Navigates a CDP page target to the given URL. */
-export async function navigateCdpTarget(
-  wsUrl: string,
-  url: string,
-  timeoutMs = 10000
-): Promise<void> {
-  await sendCdpCommand(wsUrl, 'Page.navigate', { url }, timeoutMs)
-}
-
-/** Executes a JS expression inside an attached Chrome CDP target using Node's native WebSocket. */
-export async function evalInCdpTarget<T = unknown>(
-  wsUrl: string,
-  expression: string,
-  timeoutMs = 10000
-): Promise<T> {
-  const result = await sendCdpCommand<{
-    exceptionDetails?: { text?: string; exception?: { description?: string } }
-    result?: { value?: T }
-  }>(
-    wsUrl,
-    'Runtime.evaluate',
-    {
-      expression,
-      awaitPromise: true,
-      returnByValue: true
-    },
-    timeoutMs
-  )
-  if (result?.exceptionDetails) {
-    const msg =
-      result.exceptionDetails.exception?.description ||
-      result.exceptionDetails.text ||
-      'CDP script exception'
-    throw new Error(msg)
-  }
-  return result?.result?.value as T
 }

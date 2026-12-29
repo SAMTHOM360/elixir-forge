@@ -302,7 +302,15 @@ export function registerProviderIpcHandlers(): void {
       const controller = new AbortController()
       activeAgentRuns.set(runId, controller)
       try {
-        const configs = await getRuntimeProviderConfigs()
+        const rawConfigs = await getRuntimeProviderConfigs()
+        const modelOverride = input?.modelOverride?.trim()
+        const configs = modelOverride
+          ? rawConfigs.map((c) =>
+              input?.preferredProviderId && c.id === input.preferredProviderId
+                ? { ...c, model: modelOverride }
+                : c
+            )
+          : rawConfigs
         const rootDir = getActiveWorkspaceRoot()
         return await runApiAgentTurn({
           router,
@@ -314,6 +322,8 @@ export function registerProviderIpcHandlers(): void {
           attachmentPaths: input?.attachmentPaths,
           includeMemory: input?.includeMemory,
           preferredProviderId: input?.preferredProviderId,
+          temperature: input?.temperature,
+          systemPrompt: input?.systemPrompt,
           maxSteps: input?.maxSteps,
           signal: controller.signal,
           registry: getSharedToolRegistry(),

@@ -3,11 +3,14 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { loadAdaptersFromDirs, validateSiteAdapter } from '../src/core/adapter-loader'
 import { parseElixirBlocks } from '../src/core/block-parser'
 import {
+  buildApplyEngineControlsScript,
   buildAttachFileScript,
   buildExtractResponseScript,
   buildInjectPromptScript,
+  buildReadEngineControlsScript,
   resolveAttachmentType
 } from '../src/core/dom-scripts'
 import { searchInWorkspace } from '../src/core/workspace-jail'
@@ -240,6 +243,101 @@ describe('dom-scripts builders', () => {
       g.ClipboardEvent = prev.ClipboardEvent
       g.DragEvent = prev.DragEvent
       g.File = prev.File
+    }
+  })
+
+  it('validates adapter controls metadata and runs read/apply engine control scripts', async () => {
+    const loaded = await loadAdaptersFromDirs([path.resolve('adapters')])
+    const aiStudio = loaded.adapters.find((a) => a.id === 'ai-studio')
+    const claude = loaded.adapters.find((a) => a.id === 'claude')
+    const chatgpt = loaded.adapters.find((a) => a.id === 'chatgpt')
+    assert.equal(aiStudio?.controls?.thinkingMode, 'levels')
+    assert.equal(aiStudio?.controls?.supportsTemperature, true)
+    assert.equal(claude?.controls?.thinkingLabel, 'Effort')
+    assert.equal(chatgpt?.controls?.thinkingMode, 'toggle')
+
+    assert.throws(() =>
+      validateSiteAdapter({
+        schemaVersion: 1,
+        id: 'bad-ctrl',
+        name: 'Bad Ctrl',
+        url: 'https://example.com',
+        selectors: { input: 'textarea', sendButton: 'button', responseContainer: 'main', stopButton: '' },
+        limitKeywords: [],
+        controls: { thinkingMode: 'none', temperatureMin: 2, temperatureMax: 1 }
+      })
+    )
+
+    const controls = aiStudio!.controls!
+    const readJs = buildReadEngineControlsScript(controls)
+    const applyJs = buildApplyEngineControlsScript(controls, {
+      thinkingLevel: 'High',
+      temperature: 0.4,
+      systemPrompt: 'Be concise.'
+    })
+    new Function(readJs)
+    new Function(applyJs)
+
+    const g = globalThis as unknown as Record<string, unknown>
+    const prevDoc = g.document
+    const prevInput = g.HTMLInputElement
+    const prevTextarea = g.HTMLTextAreaElement
+    try {
+      let clickedTrigger = false
+      let clickedHigh = false
+      const tempEl = { tagName: 'INPUT', value: '1', dispatchEvent: () => true }
+      const sysEl = { tagName: 'TEXTAREA', value: '', dispatchEvent: () => true }
+      const thinkTrigger = {
+        textContent: 'Medium',
+        click: () => {
+          clickedTrigger = true
+        }
+      }
+      const highOption = {
+        textContent: 'High',
+        click: () => {
+          clickedHigh = true
+          thinkTrigger.textContent = 'High'
+        }
+      }
+      g.HTMLInputElement = class {}
+      g.HTMLTextAreaElement = class {}
+      g.document = {
+        querySelector: (sel: string) => {
+          if (sel.includes('ms-thinking-level')) return thinkTrigger
+          if (sel.includes('Temperature')) return tempEl
+          if (sel.includes('System instructions')) return sysEl
+          return null
+        },
+        querySelectorAll: (sel: string) => {
+          if (sel === "[role='option']") return [highOption]
+          return []
+        }
+      }
+
+      const applied = await (new Function(`return (${applyJs})`)() as Promise<{
+        ok: boolean
+        applied: string[]
+        current: { thinkingLevel?: string; temperature?: number; systemPrompt?: string }
+      }>)
+      assert.equal(applied.ok, true)
+      assert.equal(clickedTrigger, true)
+      assert.equal(clickedHigh, true)
+      assert.equal(tempEl.value, '0.4')
+      assert.equal(sysEl.value, 'Be concise.')
+
+      const readBack = new Function(`return (${readJs})`)() as {
+        thinkingLevel?: string
+        temperature?: number
+        systemPrompt?: string
+      }
+      assert.equal(readBack.thinkingLevel, 'High')
+      assert.equal(readBack.temperature, 0.4)
+      assert.equal(readBack.systemPrompt, 'Be concise.')
+    } finally {
+      g.document = prevDoc
+      g.HTMLInputElement = prevInput
+      g.HTMLTextAreaElement = prevTextarea
     }
   })
 })

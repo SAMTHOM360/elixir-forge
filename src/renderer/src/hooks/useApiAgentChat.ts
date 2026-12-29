@@ -101,6 +101,9 @@ export function useApiAgentChat({
       includeMemory: boolean
       attachmentPaths?: string[]
       preferredProviderId?: string | null
+      modelOverride?: string
+      temperature?: number
+      systemPrompt?: string
     }): Promise<boolean> => {
       const runId = `run-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`
       activeApiRunIdRef.current = runId
@@ -137,6 +140,9 @@ export function useApiAgentChat({
           attachmentPaths: opts.attachmentPaths,
           includeMemory: opts.includeMemory,
           preferredProviderId: preferred,
+          modelOverride: opts.modelOverride,
+          temperature: opts.temperature,
+          systemPrompt: opts.systemPrompt,
           maxSteps: 4
         })
 

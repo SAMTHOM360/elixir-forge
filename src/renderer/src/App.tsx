@@ -14,6 +14,7 @@ import type {
   AppInfo,
   BridgeTarget,
   CdpTargetDto,
+  EngineControlValuesDto,
   TaskMetaPatchDto
 } from '@shared/ipc'
 import CdpAttachModal from './components/CdpAttachModal'
@@ -54,6 +55,7 @@ export default function App() {
   const [providerDropdownOpen, setProviderDropdownOpen] = useState<boolean>(false)
   const [liveViewMode, setLiveViewMode] = useState<'off' | 'split' | 'full'>('off')
   const [unifiedMessages, setUnifiedMessages] = useState<UnifiedChatMessage[]>([])
+  const [engineControlsMap, setEngineControlsMap] = useState<Record<string, EngineControlValuesDto>>({})
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedTheme())
   const [connectedMcpCount, setConnectedMcpCount] = useState<number>(0)
 
@@ -87,6 +89,13 @@ export default function App() {
         if (mounted) {
           setConnectedMcpCount(res.statuses.filter((s) => s.status === 'connected').length)
         }
+      })
+      .catch(() => {})
+
+    window.elixir
+      .getAllEngineControls()
+      .then((map) => {
+        if (mounted) setEngineControlsMap(map)
       })
       .catch(() => {})
 
@@ -252,6 +261,58 @@ export default function App() {
             }
           : null
 
+  const activeEngineKey = activeEngine
+    ? activeEngine.kind === 'api'
+      ? `api:${activeEngine.providerId ?? 'auto'}`
+      : activeEngine.kind === 'cdp'
+        ? `cdp:${activeEngine.adapterId}`
+        : `tab:${activeEngine.tabId}`
+    : null
+
+  const activeControlValues: EngineControlValuesDto = activeEngineKey
+    ? engineControlsMap[activeEngineKey] ?? {}
+    : {}
+
+  const handleUpdateEngineControls = useCallback(
+    (patch: Partial<EngineControlValuesDto>, applyLive = false) => {
+      if (!activeEngine || !activeEngineKey) return
+      const nextValues: EngineControlValuesDto = {
+        ...(engineControlsMap[activeEngineKey] ?? {}),
+        ...patch
+      }
+      setEngineControlsMap((prev) => ({ ...prev, [activeEngineKey]: nextValues }))
+
+      if (applyLive && activeEngine.kind !== 'api') {
+        const target: BridgeTarget =
+          activeEngine.kind === 'cdp'
+            ? {
+                kind: 'cdp',
+                wsUrl: activeEngine.wsUrl,
+                adapterId: activeEngine.adapterId,
+                label: activeEngine.label
+              }
+            : { kind: 'tab', tabId: activeEngine.tabId }
+        void window.elixir
+          .applyEngineControls({
+            engineKey: activeEngineKey,
+            target,
+            values: patch
+          })
+          .then((res) => {
+            if (res.applied.length > 0) {
+              showNotice(`Applied: ${res.applied.join(', ')}`)
+            }
+          })
+          .catch(() => {})
+      } else {
+        void window.elixir
+          .setEngineControls(activeEngineKey, nextValues)
+          .catch(() => {})
+      }
+    },
+    [activeEngine, activeEngineKey, engineControlsMap, showNotice]
+  )
+
   const showingOverlay = Boolean(
     liveViewMode === 'off' ||
       ws.activeEdit ||
@@ -306,7 +367,10 @@ export default function App() {
           includeContext: opts.includeContext,
           includeMemory: opts.includeMemory,
           attachmentPaths: opts.attachmentPaths,
-          preferredProviderId: activeEngine.providerId
+          preferredProviderId: activeEngine.providerId,
+          modelOverride: activeControlValues.model,
+          temperature: activeControlValues.temperature,
+          systemPrompt: activeControlValues.systemPrompt
         })
       }
 
@@ -320,7 +384,7 @@ export default function App() {
         autoReplyReads: opts.autoReplyReads
       })
     },
-    [activeEngine, api, bridge, ws.selectedRanges]
+    [activeControlValues.model, activeControlValues.systemPrompt, activeControlValues.temperature, activeEngine, api, bridge, ws.selectedRanges]
   )
 
   const handleOpenStagedFile = useCallback(
@@ -616,13 +680,14 @@ export default function App() {
                     hasWorkspace={Boolean(ws.workspace)}
                     workspaceEntries={ws.workspace?.entries}
                     selectedRanges={ws.selectedRanges}
+                    adapters={bridge.adapters}
                     tabs={bridge.tabs}
-                    ghostStatuses={bridge.ghostStatuses}
-                    ghostSyncingTabId={bridge.ghostSyncingTabId}
                     cdpTarget={bridge.cdpTarget}
                     providers={api.providers}
                     readyApiCount={api.readyApiCount}
                     activeEngine={activeEngine}
+                    controlValues={activeControlValues}
+                    onUpdateControls={handleUpdateEngineControls}
                     messages={unifiedMessages}
                     busy={activeEngine?.category === 'api' ? api.apiBusy : bridge.bridgeBusy}
                     watching={bridge.watching}
@@ -663,8 +728,6 @@ export default function App() {
                       closeCenterOverlays()
                       setLiveViewMode('full')
                     }}
-                    onSyncGhostTab={(tabId) => void bridge.handleSyncGhostTab(tabId)}
-                    onLoginGhostTab={(tabId) => void bridge.handleLoginGhostTab(tabId)}
                     onSendPrompt={handleUnifiedSend}
                     onStop={() => {
                       if (activeEngine?.category === 'api') api.handleAbortApiAgent()

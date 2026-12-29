@@ -3,12 +3,15 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { detectRateLimitSignal, type SiteAdapter } from '@core/adapter-loader'
 import {
+  buildApplyEngineControlsScript,
   buildAttachFileScript,
   buildExtractResponseScript,
   buildInjectPromptScript,
   MAX_ATTACHMENT_BYTES,
   resolveAttachmentType,
-  type AttachFileBrowserResult
+  type ApplyEngineControlsResult,
+  type AttachFileBrowserResult,
+  type EngineControlValues
 } from '@core/dom-scripts'
 import { buildInitPrompt } from '@core/init-prompt'
 import { loadSkills, resolveBuiltinSkillFile } from '@core/skills-loader'
@@ -43,9 +46,7 @@ import {
   runSafeWorkspaceCommand,
   runTerminalSessionCommand
 } from '../tool-runtime'
-import { isPlaygroundAdapter } from '@core/ghost-cdp'
 import { evalInCdpTarget } from './cdp-bridge'
-import type { GhostCdpManager } from './ghost-cdp-manager'
 import type { TabManager } from './tab-manager'
 
 const DEFAULT_MAX_INPUT_CHARS = 25_000
@@ -97,11 +98,9 @@ function shouldAutoNavigateToAdapterUrl(currentHref: string | undefined, adapter
 
 export class BridgeRunner {
   private readonly tabManager: TabManager
-  private readonly ghostManager?: GhostCdpManager
 
-  constructor(tabManager: TabManager, ghostManager?: GhostCdpManager) {
+  constructor(tabManager: TabManager) {
     this.tabManager = tabManager
-    this.ghostManager = ghostManager
   }
 
   private async resolveTarget(target: BridgeTarget): Promise<{ label: string; adapter: SiteAdapter }> {
@@ -115,46 +114,11 @@ export class BridgeRunner {
     return { label: target.label || `${adapter.name} (CDP)`, adapter }
   }
 
-  private async resolveExecutionTarget(target: BridgeTarget): Promise<BridgeTarget> {
-    if (target.kind === 'cdp' || !this.ghostManager) {
-      return target
-    }
-    const info = await this.tabManager.getTabSessionInfo(target.tabId)
-    if (!isPlaygroundAdapter(info.adapter.id)) {
-      return target
-    }
-    const ghost = await this.ghostManager.ensureReadyForTab({
-      accountId: info.id,
-      adapterId: info.adapter.id,
-      label: info.label,
-      partition: info.partition,
-      targetUrl: info.adapter.url
-    })
-    if (ghost.state === 'needs-login') {
-      throw new Error(
-        ghost.errorMessage ||
-          `Google sign-in required for ${info.label}. Open Full View to sign in, then click Re-sync.`
-      )
-    }
-    if (ghost.state !== 'ready' || !ghost.wsUrl) {
-      throw new Error(
-        ghost.errorMessage || `Ghost Headless Chrome is not ready for ${info.label}.`
-      )
-    }
-    return {
-      kind: 'cdp',
-      wsUrl: ghost.wsUrl,
-      adapterId: info.adapter.id,
-      label: info.label
-    }
-  }
-
   private async evalTarget<T>(target: BridgeTarget, script: string): Promise<T> {
-    const resolved = await this.resolveExecutionTarget(target)
-    if (resolved.kind === 'tab') {
-      return this.tabManager.evaluateInTab<T>(resolved.tabId, script)
+    if (target.kind === 'tab') {
+      return this.tabManager.evaluateInTab<T>(target.tabId, script)
     }
-    return evalInCdpTarget<T>(resolved.wsUrl, script)
+    return evalInCdpTarget<T>(target.wsUrl, script)
   }
 
   async sendPrompt(input: BridgeSendInputDto): Promise<BridgeSendResultDto> {
@@ -315,21 +279,6 @@ export class BridgeRunner {
           // Page may still be navigating; retry until ready.
         }
       }
-    } else if (!res?.ok && /Input element not found/i.test(res?.reason || '')) {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        await new Promise((r) => setTimeout(r, 900))
-        try {
-          res = await this.evalTarget<{
-            ok: boolean
-            sent: boolean
-            reason?: string
-            currentHref?: string
-          }>(input.target, script)
-          if (res?.ok) break
-        } catch {
-          // Page may still be hydrating; retry briefly.
-        }
-      }
     }
 
     return {
@@ -392,6 +341,24 @@ export class BridgeRunner {
       responseText: pageText,
       limitWarning: finalLimit
     }
+  }
+
+  async applyControlsToTarget(
+    target: BridgeTarget,
+    values: EngineControlValues
+  ): Promise<ApplyEngineControlsResult & { reason?: string }> {
+    const { adapter } = await this.resolveTarget(target)
+    if (!adapter.controls) {
+      return {
+        ok: false,
+        applied: [],
+        skipped: [],
+        current: {},
+        reason: `Adapter "${adapter.name}" has no configurable controls metadata.`
+      }
+    }
+    const script = buildApplyEngineControlsScript(adapter.controls, values)
+    return this.evalTarget<ApplyEngineControlsResult>(target, script)
   }
 
   async attachFileToTarget(

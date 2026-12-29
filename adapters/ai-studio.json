@@ -20,5 +20,29 @@
     "limit reached",
     "try again later"
   ],
+  "controls": {
+    "models": [
+      { "id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash Lite", "matchText": "Flash Lite" },
+      { "id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "matchText": "Hydrogen" },
+      { "id": "gemini-helium", "label": "Gemini Helium", "matchText": "Helium" }
+    ],
+    "thinkingMode": "levels",
+    "thinkingLabel": "Thinking level",
+    "thinkingLevels": ["Low", "Medium", "High"],
+    "supportsTemperature": true,
+    "temperatureMin": 0,
+    "temperatureMax": 2,
+    "temperatureStep": 0.1,
+    "defaultTemperature": 1,
+    "supportsSystemPrompt": true,
+    "selectors": {
+      "modelTrigger": "ms-model-selector button, button[aria-label*='Model' i]",
+      "modelOption": "[role='option'], [role='menuitem'], ms-model-selector-item, mat-option",
+      "thinkingTrigger": "ms-thinking-level button, mat-select[aria-label*='Thinking' i], button[aria-label*='Thinking' i]",
+      "thinkingOption": "[role='option'], mat-option, [role='menuitem']",
+      "temperatureInput": "input[aria-label*='Temperature' i], input[type='number'][max='2'], ms-slider input[type='number']",
+      "systemPromptInput": "textarea[aria-label*='System instructions' i], ms-system-instructions textarea"
+    }
+  },
   "notes": "Starter stub — selectors to be verified/tuned live during Phase 2. CDP attach recommended if Google blocks embedded sign-in."
 }

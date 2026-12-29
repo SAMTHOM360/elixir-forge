@@ -10,16 +10,10 @@ import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ip
 import { registerTabIpcHandlers } from './ipc/tabs'
 import { disposeAllTerminalSessions } from './terminal/sessions'
 import { registerToolIpcHandlers } from './tool-runtime'
-import { GhostCdpManager } from './tabs/ghost-cdp-manager'
 import { TabManager } from './tabs/tab-manager'
 
 let mainWindow: BrowserWindow | null = null
 const tabManager = new TabManager(() => mainWindow)
-const ghostManager = new GhostCdpManager((statuses) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(IPC_CHANNELS.GHOST_STATE_CHANGED, statuses)
-  }
-})
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -92,7 +86,7 @@ app.whenReady().then(() => {
   registerTerminalIpcHandlers()
   registerToolIpcHandlers()
   registerMcpIpcHandlers()
-  registerTabIpcHandlers(tabManager, ghostManager)
+  registerTabIpcHandlers(tabManager)
   void syncConfiguredMcpServers().catch(() => {})
   mainWindow = createMainWindow()
 
@@ -104,7 +98,6 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
-  ghostManager.disposeAll()
   disposeAllTerminalSessions()
   void disposeAllMcpClients().catch(() => {})
 })

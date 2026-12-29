@@ -40,6 +40,8 @@ export interface RunApiAgentInput {
   attachmentPaths?: string[]
   includeMemory?: boolean
   preferredProviderId?: string
+  temperature?: number
+  systemPrompt?: string
   maxSteps?: number
   signal?: AbortSignal
   registry?: ToolRegistry
@@ -158,6 +160,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
 
   const systemParts: string[] = [
     'You are ElixirForge API Agent operating inside a strictly jailed project workspace.',
+    ...(input.systemPrompt?.trim() ? [`User System Instructions:\n${input.systemPrompt.trim()}`] : []),
     initPrompt
   ]
 
@@ -279,6 +282,7 @@ export async function runApiAgentTurn(input: RunApiAgentInput): Promise<RunApiAg
       {
         messages,
         preferredProviderId: input.preferredProviderId,
+        temperature: input.temperature,
         signal: input.signal
       },
       input.providers,

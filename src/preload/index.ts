@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import {
   IPC_CHANNELS,
   type AcceptEditsResultDto,
+  type ApplyEngineControlsResultDto,
+  type EngineControlValuesDto,
   type AdaptersListResultDto,
   type ApiAgentRunInputDto,
   type ApiAgentRunResultDto,
@@ -23,7 +25,6 @@ import {
   type CreateTabInputDto,
   type EditExecutionModeDto,
   type ElixirApi,
-  type GhostTargetStatusDto,
   type HandoffBriefDto,
   type HandoffBriefRequestDto,
   type McpListResultDto,
@@ -114,23 +115,6 @@ const api: ElixirApi = {
     ipcRenderer.invoke(IPC_CHANNELS.CDP_LAUNCH_CHROME, initialUrl, port),
   listCdpTargets: (port?: number): Promise<CdpTargetDto[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.CDP_LIST_TARGETS, port),
-  getGhostStatuses: (): Promise<GhostTargetStatusDto[]> =>
-    ipcRenderer.invoke(IPC_CHANNELS.GHOST_STATUS),
-  syncGhostTab: (tabId: string): Promise<GhostTargetStatusDto> =>
-    ipcRenderer.invoke(IPC_CHANNELS.GHOST_SYNC_TAB, tabId),
-  loginGhostTab: (tabId: string): Promise<GhostTargetStatusDto> =>
-    ipcRenderer.invoke(IPC_CHANNELS.GHOST_LOGIN_TAB, tabId),
-  stopGhostTab: (tabId: string): Promise<GhostTargetStatusDto[]> =>
-    ipcRenderer.invoke(IPC_CHANNELS.GHOST_STOP_TAB, tabId),
-  onGhostStateChanged: (listener: (statuses: GhostTargetStatusDto[]) => void): (() => void) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, statuses: GhostTargetStatusDto[]) => {
-      listener(statuses)
-    }
-    ipcRenderer.on(IPC_CHANNELS.GHOST_STATE_CHANGED, wrapped)
-    return () => {
-      ipcRenderer.removeListener(IPC_CHANNELS.GHOST_STATE_CHANGED, wrapped)
-    }
-  },
   sendPromptToTarget: (input: BridgeSendInputDto): Promise<BridgeSendResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_SEND_PROMPT, input),
   captureFromTarget: (
@@ -226,7 +210,20 @@ const api: ElixirApi = {
   testMcpServer: (input: { id?: string; config?: SaveMcpServerInputDto }): Promise<McpTestResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.MCP_TEST, input),
   refreshMcpServers: (): Promise<McpListResultDto> => ipcRenderer.invoke(IPC_CHANNELS.MCP_REFRESH),
-  listSkills: (): Promise<SkillDescriptorDto[]> => ipcRenderer.invoke(IPC_CHANNELS.SKILLS_LIST)
+  listSkills: (): Promise<SkillDescriptorDto[]> => ipcRenderer.invoke(IPC_CHANNELS.SKILLS_LIST),
+  getAllEngineControls: (): Promise<Record<string, EngineControlValuesDto>> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ENGINE_CONTROLS_GET_ALL),
+  setEngineControls: (
+    engineKey: string,
+    values: EngineControlValuesDto
+  ): Promise<Record<string, EngineControlValuesDto>> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ENGINE_CONTROLS_SET, engineKey, values),
+  applyEngineControls: (input: {
+    engineKey: string
+    target: BridgeTarget
+    values: EngineControlValuesDto
+  }): Promise<ApplyEngineControlsResultDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ENGINE_CONTROLS_APPLY, input)
 }
 
 contextBridge.exposeInMainWorld('elixir', api)

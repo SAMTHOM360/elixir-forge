@@ -20,5 +20,24 @@
     "reached your limit",
     "out of free messages"
   ],
+  "controls": {
+    "models": [
+      { "id": "sonnet-5.6", "label": "Sonnet 5.6", "matchText": "Sonnet 5.6" },
+      { "id": "haiku-5.5", "label": "Haiku 5.5", "matchText": "Haiku 5.5" },
+      { "id": "sonnet-5.5", "label": "Sonnet 5.5", "matchText": "Sonnet 5.5" },
+      { "id": "sonnet-5", "label": "Sonnet 5", "matchText": "Sonnet 5" }
+    ],
+    "thinkingMode": "levels",
+    "thinkingLabel": "Effort",
+    "thinkingLevels": ["Low", "Medium", "High", "Extra", "Max"],
+    "supportsTemperature": false,
+    "supportsSystemPrompt": false,
+    "selectors": {
+      "modelTrigger": "button[data-testid='model-selector-dropdown'], button[aria-label*='model' i]",
+      "modelOption": "[role='menuitem'], [role='option']",
+      "thinkingTrigger": "button[aria-label*='effort' i], button[data-testid*='effort' i]",
+      "thinkingOption": "[role='menuitem'], [role='option']"
+    }
+  },
   "notes": "Starter stub — selectors to be verified/tuned live during Phase 2. Supports multiple isolated partitions (e.g. claude-1, claude-2)."
 }

@@ -3,12 +3,44 @@ import path from 'node:path'
 
 export type AdapterAuthMode = 'webview-or-cdp' | 'cdp-recommended' | 'webview-only'
 export type AdapterCategory = 'built-in' | 'custom'
+export type AdapterThinkingMode = 'none' | 'toggle' | 'levels'
 
 export interface SiteAdapterSelectors {
   input: string
   sendButton: string
   responseContainer: string
   stopButton: string
+}
+
+export interface AdapterModelOption {
+  id: string
+  label: string
+  badge?: string
+  matchText?: string
+}
+
+export interface AdapterControlSelectors {
+  modelTrigger?: string
+  modelOption?: string
+  thinkingToggle?: string
+  thinkingTrigger?: string
+  thinkingOption?: string
+  temperatureInput?: string
+  systemPromptInput?: string
+}
+
+export interface SiteAdapterControls {
+  models?: AdapterModelOption[]
+  thinkingMode: AdapterThinkingMode
+  thinkingLabel?: string
+  thinkingLevels?: string[]
+  supportsTemperature?: boolean
+  temperatureMin?: number
+  temperatureMax?: number
+  temperatureStep?: number
+  defaultTemperature?: number
+  supportsSystemPrompt?: boolean
+  selectors?: AdapterControlSelectors
 }
 
 export interface SiteAdapter {
@@ -22,6 +54,7 @@ export interface SiteAdapter {
   selectors: SiteAdapterSelectors
   limitKeywords: string[]
   maxInputChars?: number
+  controls?: SiteAdapterControls
   notes?: string
 }
 
@@ -41,6 +74,116 @@ const VALID_AUTH_MODES = new Set<AdapterAuthMode>([
   'cdp-recommended',
   'webview-only'
 ])
+const VALID_THINKING_MODES = new Set<AdapterThinkingMode>(['none', 'toggle', 'levels'])
+
+function validateAdapterControls(raw: unknown): SiteAdapterControls {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new AdapterValidationError('controls must be an object.')
+  }
+  const c = raw as Record<string, unknown>
+  const thinkingMode: AdapterThinkingMode = VALID_THINKING_MODES.has(
+    c.thinkingMode as AdapterThinkingMode
+  )
+    ? (c.thinkingMode as AdapterThinkingMode)
+    : 'none'
+
+  let models: AdapterModelOption[] | undefined
+  if (c.models !== undefined) {
+    if (!Array.isArray(c.models)) {
+      throw new AdapterValidationError('controls.models must be an array.')
+    }
+    models = c.models
+      .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object' && !Array.isArray(m)))
+      .map((m) => {
+        if (typeof m.id !== 'string' || !m.id.trim()) {
+          throw new AdapterValidationError('Each model option requires a non-empty string id.')
+        }
+        if (typeof m.label !== 'string' || !m.label.trim()) {
+          throw new AdapterValidationError('Each model option requires a non-empty string label.')
+        }
+        return {
+          id: m.id.trim(),
+          label: m.label.trim(),
+          ...(typeof m.badge === 'string' && m.badge.trim() ? { badge: m.badge.trim() } : {}),
+          ...(typeof m.matchText === 'string' && m.matchText.trim()
+            ? { matchText: m.matchText.trim() }
+            : {})
+        }
+      })
+  }
+
+  let thinkingLevels: string[] | undefined
+  if (c.thinkingLevels !== undefined) {
+    if (!Array.isArray(c.thinkingLevels)) {
+      throw new AdapterValidationError('controls.thinkingLevels must be an array of strings.')
+    }
+    thinkingLevels = c.thinkingLevels
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim())
+  }
+
+  const numOpt = (key: string): number | undefined => {
+    const v = c[key]
+    if (v === undefined) return undefined
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new AdapterValidationError(`controls.${key} must be a finite number.`)
+    }
+    return v
+  }
+
+  const temperatureMin = numOpt('temperatureMin')
+  const temperatureMax = numOpt('temperatureMax')
+  const temperatureStep = numOpt('temperatureStep')
+  const defaultTemperature = numOpt('defaultTemperature')
+  if (
+    temperatureMin !== undefined &&
+    temperatureMax !== undefined &&
+    temperatureMax < temperatureMin
+  ) {
+    throw new AdapterValidationError('controls.temperatureMax must be >= temperatureMin.')
+  }
+
+  let selectors: AdapterControlSelectors | undefined
+  if (c.selectors !== undefined) {
+    if (!c.selectors || typeof c.selectors !== 'object' || Array.isArray(c.selectors)) {
+      throw new AdapterValidationError('controls.selectors must be an object.')
+    }
+    const s = c.selectors as Record<string, unknown>
+    const strOpt = (key: string): string | undefined =>
+      typeof s[key] === 'string' && (s[key] as string).trim().length > 0
+        ? (s[key] as string).trim()
+        : undefined
+    selectors = {
+      ...(strOpt('modelTrigger') ? { modelTrigger: strOpt('modelTrigger') } : {}),
+      ...(strOpt('modelOption') ? { modelOption: strOpt('modelOption') } : {}),
+      ...(strOpt('thinkingToggle') ? { thinkingToggle: strOpt('thinkingToggle') } : {}),
+      ...(strOpt('thinkingTrigger') ? { thinkingTrigger: strOpt('thinkingTrigger') } : {}),
+      ...(strOpt('thinkingOption') ? { thinkingOption: strOpt('thinkingOption') } : {}),
+      ...(strOpt('temperatureInput') ? { temperatureInput: strOpt('temperatureInput') } : {}),
+      ...(strOpt('systemPromptInput') ? { systemPromptInput: strOpt('systemPromptInput') } : {})
+    }
+  }
+
+  return {
+    ...(models ? { models } : {}),
+    thinkingMode,
+    ...(typeof c.thinkingLabel === 'string' && c.thinkingLabel.trim()
+      ? { thinkingLabel: c.thinkingLabel.trim() }
+      : {}),
+    ...(thinkingLevels ? { thinkingLevels } : {}),
+    ...(typeof c.supportsTemperature === 'boolean'
+      ? { supportsTemperature: c.supportsTemperature }
+      : {}),
+    ...(temperatureMin !== undefined ? { temperatureMin } : {}),
+    ...(temperatureMax !== undefined ? { temperatureMax } : {}),
+    ...(temperatureStep !== undefined ? { temperatureStep } : {}),
+    ...(defaultTemperature !== undefined ? { defaultTemperature } : {}),
+    ...(typeof c.supportsSystemPrompt === 'boolean'
+      ? { supportsSystemPrompt: c.supportsSystemPrompt }
+      : {}),
+    ...(selectors && Object.keys(selectors).length > 0 ? { selectors } : {})
+  }
+}
 
 export class AdapterValidationError extends Error {
   constructor(message: string) {
@@ -114,6 +257,7 @@ export function validateSiteAdapter(raw: unknown): SiteAdapter {
     maxInputChars = Math.floor(obj.maxInputChars)
   }
 
+  const controls = obj.controls !== undefined ? validateAdapterControls(obj.controls) : undefined
   const notes = typeof obj.notes === 'string' ? obj.notes : undefined
 
   return {
@@ -132,6 +276,7 @@ export function validateSiteAdapter(raw: unknown): SiteAdapter {
     },
     limitKeywords,
     ...(maxInputChars !== undefined ? { maxInputChars } : {}),
+    ...(controls !== undefined ? { controls } : {}),
     ...(notes !== undefined ? { notes } : {})
   }
 }
