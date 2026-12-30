@@ -15,12 +15,14 @@ import {
   type CreateCustomAdapterInputDto,
   type CreateTabInputDto,
   type EngineControlValuesDto,
+  type GhostTargetStatusDto,
   type SiteAdapterDto,
   type TabsSnapshotDto,
   type TabViewportBoundsDto
 } from '@shared/ipc'
 import { BridgeRunner } from '../tabs/bridge-runner'
 import { launchSystemChromeForCdp, listCdpTargets } from '../tabs/cdp-bridge'
+import type { GhostCdpManager } from '../tabs/ghost-cdp-manager'
 import type { TabManager } from '../tabs/tab-manager'
 
 function getEngineControlsPath(): string {
@@ -49,8 +51,11 @@ async function writeEngineControlsMap(
   await rename(tmp, target)
 }
 
-export function registerTabIpcHandlers(tabManager: TabManager): void {
-  const bridge = new BridgeRunner(tabManager)
+export function registerTabIpcHandlers(
+  tabManager: TabManager,
+  ghostManager: GhostCdpManager
+): void {
+  const bridge = new BridgeRunner(tabManager, ghostManager)
 
   ipcMain.handle(IPC_CHANNELS.ADAPTERS_LIST, async (): Promise<AdaptersListResultDto> => {
     return tabManager.getAdapters()
@@ -91,6 +96,7 @@ export function registerTabIpcHandlers(tabManager: TabManager): void {
   ipcMain.handle(
     IPC_CHANNELS.TABS_CLOSE,
     async (_event, tabId: string): Promise<TabsSnapshotDto> => {
+      ghostManager.stopAccount(tabId)
       return tabManager.closeTab(tabId)
     }
   )
@@ -149,6 +155,46 @@ export function registerTabIpcHandlers(tabManager: TabManager): void {
         url: t.url,
         webSocketDebuggerUrl: t.webSocketDebuggerUrl
       }))
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.GHOST_STATUS, async (): Promise<GhostTargetStatusDto[]> => {
+    return ghostManager.listStatuses()
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.GHOST_SYNC_TAB,
+    async (_event, tabId: string): Promise<GhostTargetStatusDto> => {
+      const info = await tabManager.getTabSessionInfo(tabId)
+      return ghostManager.syncTab({
+        accountId: info.id,
+        adapterId: info.adapter.id,
+        label: info.label,
+        partition: info.partition,
+        targetUrl: info.adapter.url
+      })
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.GHOST_LOGIN_TAB,
+    async (_event, tabId: string): Promise<GhostTargetStatusDto> => {
+      const info = await tabManager.getTabSessionInfo(tabId)
+      return ghostManager.launchLoginWindow({
+        accountId: info.id,
+        adapterId: info.adapter.id,
+        label: info.label,
+        partition: info.partition,
+        targetUrl: info.adapter.url
+      })
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.GHOST_STOP_TAB,
+    async (_event, tabId: string): Promise<GhostTargetStatusDto[]> => {
+      ghostManager.stopAccount(tabId)
+      return ghostManager.listStatuses()
     }
   )
 

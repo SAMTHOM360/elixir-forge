@@ -8,7 +8,7 @@ import {
   Settings2,
   Zap
 } from 'lucide-react'
-import type { BrowserTabDto, ProviderPublicDto } from '@shared/ipc'
+import type { BrowserTabDto, GhostTargetStatusDto, ProviderPublicDto } from '@shared/ipc'
 
 export type ChatEngineCategory = 'web-ai' | 'playground' | 'api'
 
@@ -53,6 +53,7 @@ export function classifyAdapterCategory(adapterId: string): 'web-ai' | 'playgrou
 
 interface ProvidersDropdownProps {
   tabs: BrowserTabDto[]
+  ghostStatuses?: GhostTargetStatusDto[]
   cdpTarget: { wsUrl: string; title: string; adapterId: string } | null
   providers: ProviderPublicDto[]
   readyApiCount: number
@@ -80,6 +81,7 @@ function isProviderReady(p: ProviderPublicDto): boolean {
 
 export default function ProvidersDropdown({
   tabs,
+  ghostStatuses = [],
   cdpTarget,
   providers,
   readyApiCount,
@@ -299,6 +301,27 @@ export default function ProvidersDropdown({
                 })()}
                 {playgroundTabs.map((tab) => {
                   const selected = activeEngine?.kind === 'tab' && activeEngine.tabId === tab.id
+                  const ghost = ghostStatuses.find((g) => g.accountId === tab.id)
+                  const badgeLabel = ghost
+                    ? ghost.state === 'ready'
+                      ? 'ghost'
+                      : ghost.state === 'needs-login'
+                        ? 'login'
+                        : ghost.state === 'logging-in'
+                          ? 'chrome'
+                          : ghost.state
+                    : tab.status
+                  const dotState: BrowserTabDto['status'] | 'cdp' | 'ready' | 'idle' = ghost
+                    ? ghost.state === 'ready'
+                      ? 'cdp'
+                      : ghost.state === 'starting' ||
+                          ghost.state === 'syncing' ||
+                          ghost.state === 'logging-in'
+                        ? 'loading'
+                        : ghost.state === 'needs-login' || ghost.state === 'error'
+                          ? 'error'
+                          : 'idle'
+                    : tab.status
                   return (
                     <button
                       key={tab.id}
@@ -314,10 +337,10 @@ export default function ProvidersDropdown({
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(tab.status)}`} />
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(dotState)}`} />
                         <span className="truncate font-medium">{tab.label}</span>
                         <span className="shrink-0 rounded bg-forge-bg/70 px-1 py-0.5 font-mono text-[9px] text-forge-muted">
-                          {tab.status}
+                          {badgeLabel}
                         </span>
                       </div>
                       {selected && <Check className="h-3.5 w-3.5 shrink-0 text-forge-accent" />}

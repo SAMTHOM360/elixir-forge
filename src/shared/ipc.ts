@@ -31,6 +31,11 @@ export const IPC_CHANNELS = {
   ENGINE_CONTROLS_APPLY: 'engine-controls:apply',
   CDP_LAUNCH_CHROME: 'cdp:launch-chrome',
   CDP_LIST_TARGETS: 'cdp:list-targets',
+  GHOST_STATUS: 'ghost:status',
+  GHOST_SYNC_TAB: 'ghost:sync-tab',
+  GHOST_LOGIN_TAB: 'ghost:login-tab',
+  GHOST_STOP_TAB: 'ghost:stop-tab',
+  GHOST_STATE_CHANGED: 'ghost:state-changed',
   BRIDGE_SEND_PROMPT: 'bridge:send-prompt',
   BRIDGE_CAPTURE_STAGE: 'bridge:capture-stage',
   BRIDGE_PARSE_TEXT_STAGE: 'bridge:parse-text-stage',
@@ -291,6 +296,28 @@ export interface CdpTargetDto {
   title: string
   url: string
   webSocketDebuggerUrl: string
+}
+
+export type GhostProfileStateDto =
+  | 'stopped'
+  | 'starting'
+  | 'syncing'
+  | 'logging-in'
+  | 'ready'
+  | 'needs-login'
+  | 'error'
+
+export interface GhostTargetStatusDto {
+  accountId: string
+  adapterId: string
+  label: string
+  state: GhostProfileStateDto
+  port?: number
+  wsUrl?: string
+  targetUrl?: string
+  lastSyncedAt?: string
+  syncedCookieCount?: number
+  errorMessage?: string
 }
 
 export type BridgeTarget =
@@ -681,6 +708,11 @@ export interface ElixirApi {
   onTabsStateChanged: (listener: (snapshot: TabsSnapshotDto) => void) => () => void
   launchCdpChrome: (initialUrl?: string, port?: number) => Promise<{ executable: string; port: number }>
   listCdpTargets: (port?: number) => Promise<CdpTargetDto[]>
+  getGhostStatuses: () => Promise<GhostTargetStatusDto[]>
+  syncGhostTab: (tabId: string) => Promise<GhostTargetStatusDto>
+  loginGhostTab: (tabId: string) => Promise<GhostTargetStatusDto>
+  stopGhostTab: (tabId: string) => Promise<GhostTargetStatusDto[]>
+  onGhostStateChanged: (listener: (statuses: GhostTargetStatusDto[]) => void) => () => void
   sendPromptToTarget: (input: BridgeSendInputDto) => Promise<BridgeSendResultDto>
   captureFromTarget: (
     target: BridgeTarget,

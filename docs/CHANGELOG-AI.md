@@ -12,6 +12,16 @@
 
 ---
 
+### 2026-12-30 | Gemini (via webcode) | Section(s): 04 (Ghost Chrome Tab Parking, 5m Idle Timeout & Keep-Alive Heartbeat)
+- **Files:** `src/core/ghost-cdp.ts`, `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `src/main/tabs/bridge-runner.ts`, `tests/ghost-cdp.test.ts`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
+- **Summary:**
+  - Added `about:blank` Tab Parking (`activateCdpTarget` via `Target.activateTarget` + loopback HTTP fallback, `document.activeElement.blur()`, and `excludeIds` on `chooseBestCdpTarget`) with independent `interactiveOps` tracking and a 600ms post-action grace window so AI Studio stays `visibilityState = "hidden"` during streaming and idle without freezing Angular `Zone.js`.
+  - **Live Verified on Ubuntu 22:** `VizCompositorTh` dropped from `72.8%` to `0.0%` (`~0.3%` idle renderer, `~2.0%` post-reply), zero Xvfb, zero taskbar icon, zero BotGuard `[7]`.
+  - Extended `GHOST_IDLE_TIMEOUT_MS` from `90s` to `5 min` and added a `45s` zero-render CDP keep-alive tick (`evalInCdpTarget(wsUrl, '1', 2000)`) while `activeOps > 0` so Chrome never discards a parked tab during long 10–15 min runs.
+- **Cross-Deps Impacted:** None (backwards-compatible optional `excludeIds` parameter on `chooseBestCdpTarget`).
+- **Verified:** Ubuntu 22 [x] (Tab Parking live `top -H` verified; 5m timeout + keep-alive pending smoke test) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Commit the full WIP set (includes `aistudio-network-observer.ts` / `aistudio-rpc.ts` dependency) and continue Milestone 2D.
+
 ### 2026-12-28 | Gemini (via webcode) | Section(s): 01, 04, 06, v3 Milestone 2C (Ghost Rollback to Real CDP + Per-Backend Model/Thinking/Temperature Controls)
 - **Files:** `src/core/adapter-loader.ts`, `adapters/{ai-studio,claude,chatgpt}.json`, `src/core/dom-scripts.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/tabs/bridge-runner.ts`, `src/main/ipc/{tabs,providers}.ts`, `src/core/api-agent.ts`, `src/renderer/src/hooks/useApiAgentChat.ts`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/renderer/src/App.tsx`, `tests/dom-scripts.test.ts`, `docs/*` (removed `src/core/ghost-cdp.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `tests/ghost-cdp.test.ts`)
 - **Summary:**

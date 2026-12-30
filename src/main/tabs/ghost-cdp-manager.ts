@@ -1,0 +1,830 @@
+import { app, session } from 'electron'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdir } from 'node:fs/promises'
+import path from 'node:path'
+import {
+  chooseBestCdpTarget,
+  detectAuthRedirectUrl,
+  GhostStateRegistry,
+  hasAuthenticatedCookies,
+  sanitizeProfileId,
+  serializeElectronCookiesForCdp,
+  type CdpCookieParam,
+  type GhostTargetStatus
+} from '@core/ghost-cdp'
+import {
+  AiStudioNetworkObserver,
+  type ObservedAiStudioSnapshot
+} from './aistudio-network-observer'
+import {
+  activateCdpTarget,
+  applyCleanChromeUserAgentOverride,
+  applyCleanScreenMetrics,
+  applyTextOnlyAnimationKiller,
+  createCdpTarget,
+  detectSystemChromeExecutable,
+  evalInCdpTarget,
+  findFreeLoopbackPort,
+  getCdpCookies,
+  listCdpTargets,
+  navigateCdpTarget,
+  resolveCleanChromeUserAgent,
+  setCdpCookies
+} from './cdp-bridge'
+
+export interface GhostSyncTabInput {
+  accountId: string
+  adapterId: string
+  label: string
+  partition: string
+  targetUrl: string
+}
+
+interface ManagedGhostProcess {
+  port: number
+  child: ChildProcess
+  profileDir: string
+  targetId?: string
+  parkTargetId?: string
+  parked?: boolean
+}
+
+/** Hard idle safety net: terminate background Ghost Chrome after 5 min idle (0% CPU / 0 MB RAM). */
+const GHOST_IDLE_TIMEOUT_MS = 5 * 60 * 1000
+
+/** Lightweight CDP heartbeat interval while long operations (e.g. 10–15 min runs) are active so Chrome never discards the parked tab. */
+const GHOST_KEEP_ALIVE_INTERVAL_MS = 45 * 1000
+
+/** Grace delay after interactive DOM ops so Angular dispatches BotGuard RPCs while visible before parking. */
+const GHOST_PARK_DELAY_MS = 600
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((r) => setTimeout(r, ms))
+}
+
+export class GhostCdpManager {
+  private readonly processes = new Map<string, ManagedGhostProcess>()
+  private readonly loginProcesses = new Map<string, ManagedGhostProcess>()
+  private readonly observers = new Map<string, AiStudioNetworkObserver>()
+  private readonly inFlight = new Map<string, Promise<GhostTargetStatus>>()
+  private readonly activeOps = new Map<string, number>()
+  private readonly interactiveOps = new Map<string, number>()
+  private readonly idleTimers = new Map<string, NodeJS.Timeout>()
+  private readonly parkTimers = new Map<string, NodeJS.Timeout>()
+  private readonly keepAliveTimers = new Map<string, NodeJS.Timeout>()
+  private readonly registry = new GhostStateRegistry()
+  private readonly onStateChanged?: (statuses: GhostTargetStatus[]) => void
+
+  constructor(onStateChanged?: (statuses: GhostTargetStatus[]) => void) {
+    this.onStateChanged = onStateChanged
+  }
+
+  private getProfileDir(accountId: string): string {
+    return path.join(
+      app.getPath('userData'),
+      'chrome-ghost-profiles',
+      sanitizeProfileId(accountId)
+    )
+  }
+
+  private startNetworkObserverIfSupported(accountId: string, adapterId: string, wsUrl: string): void {
+    if (adapterId.toLowerCase() !== 'ai-studio') return
+    let observer = this.observers.get(accountId)
+    if (!observer) {
+      observer = new AiStudioNetworkObserver({
+        onGenerationStart: () => this.beginOperation(accountId),
+        onGenerationEnd: () => this.endOperation(accountId)
+      })
+      this.observers.set(accountId, observer)
+    }
+    observer.start(wsUrl)
+  }
+
+  private stopNetworkObserver(accountId: string): void {
+    const observer = this.observers.get(accountId)
+    if (observer) {
+      this.observers.delete(accountId)
+      observer.stop()
+    }
+  }
+
+  /** Returns the latest observed AI Studio GenerateContent/UpdatePrompt network state for a Ghost tab. */
+  getNetworkSnapshot(accountId: string): ObservedAiStudioSnapshot | null {
+    const observer = this.observers.get(accountId)
+    return observer ? observer.getSnapshot() : null
+  }
+
+  private emit(): void {
+    this.onStateChanged?.(this.registry.list())
+  }
+
+  private clearIdleTimer(accountId: string): void {
+    const timer = this.idleTimers.get(accountId)
+    if (timer) {
+      clearTimeout(timer)
+      this.idleTimers.delete(accountId)
+    }
+  }
+
+  private clearParkTimer(accountId: string): void {
+    const timer = this.parkTimers.get(accountId)
+    if (timer) {
+      clearTimeout(timer)
+      this.parkTimers.delete(accountId)
+    }
+  }
+
+  private clearKeepAliveTimer(accountId: string): void {
+    const timer = this.keepAliveTimers.get(accountId)
+    if (timer) {
+      clearInterval(timer)
+      this.keepAliveTimers.delete(accountId)
+    }
+  }
+
+  /** Keeps a parked Ghost tab alive with a zero-render CDP ping during long-running operations. */
+  private ensureKeepAliveTimer(accountId: string): void {
+    if (this.keepAliveTimers.has(accountId)) return
+    if (this.loginProcesses.has(accountId)) return
+    const timer = setInterval(() => {
+      if ((this.activeOps.get(accountId) ?? 0) <= 0 || this.loginProcesses.has(accountId)) {
+        this.clearKeepAliveTimer(accountId)
+        return
+      }
+      const proc = this.processes.get(accountId)
+      const wsUrl = this.registry.get(accountId)?.wsUrl
+      if (!proc || proc.child.exitCode !== null || !wsUrl) {
+        this.clearKeepAliveTimer(accountId)
+        return
+      }
+      void evalInCdpTarget(wsUrl, '1', 2000).catch(() => {})
+    }, GHOST_KEEP_ALIVE_INTERVAL_MS)
+    timer.unref()
+    this.keepAliveTimers.set(accountId, timer)
+  }
+
+  private async ensureParkTarget(
+    proc: ManagedGhostProcess,
+    activeTargetId: string
+  ): Promise<string | undefined> {
+    if (proc.parkTargetId && proc.parkTargetId !== activeTargetId) {
+      const targets = await listCdpTargets(proc.port).catch(() => [])
+      if (targets.some((t) => t.id === proc.parkTargetId)) {
+        return proc.parkTargetId
+      }
+    }
+    try {
+      const blank = await createCdpTarget(proc.port, 'about:blank')
+      if (blank.id && blank.id !== activeTargetId) {
+        proc.parkTargetId = blank.id
+        return blank.id
+      }
+    } catch {
+      // Ignore parking target creation failures; main tab continues normally.
+    }
+    return undefined
+  }
+
+  /**
+   * Parks the active Ghost SPA tab behind a static `about:blank` tab so Chromium
+   * drops the SPA to `visibilityState = "hidden"` (halting rAF/compositor commits)
+   * without freezing Zone.js or in-flight HTTP/2 streaming RPCs.
+   */
+  async parkAccount(accountId: string): Promise<boolean> {
+    this.clearParkTimer(accountId)
+    if (this.loginProcesses.has(accountId)) return false
+    if ((this.interactiveOps.get(accountId) ?? 0) > 0) return false
+    const proc = this.processes.get(accountId)
+    if (!proc || proc.child.exitCode !== null || !proc.targetId) return false
+
+    const wsUrl = this.registry.get(accountId)?.wsUrl
+    if (wsUrl) {
+      await evalInCdpTarget(
+        wsUrl,
+        '(() => { try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch {} return true; })()',
+        1500
+      ).catch(() => {})
+    }
+
+    const parkId = await this.ensureParkTarget(proc, proc.targetId)
+    if (!parkId) return false
+    const ok = await activateCdpTarget(proc.port, parkId, wsUrl)
+    if (ok) {
+      proc.parked = true
+    }
+    return ok
+  }
+
+  /** Brings the Ghost SPA tab back to foreground right before interactive DOM input/clicks. */
+  async unparkAccount(accountId: string): Promise<boolean> {
+    this.clearParkTimer(accountId)
+    const proc = this.processes.get(accountId)
+    if (!proc || proc.child.exitCode !== null || !proc.targetId) return false
+    if (!proc.parked) return true
+    const wsUrl = this.registry.get(accountId)?.wsUrl
+    const ok = await activateCdpTarget(proc.port, proc.targetId, wsUrl)
+    if (ok) {
+      proc.parked = false
+    }
+    return ok
+  }
+
+  /** Schedules background parking after a short grace window so outgoing RPCs fire while visible. */
+  schedulePark(accountId: string, delayMs = GHOST_PARK_DELAY_MS): void {
+    this.clearParkTimer(accountId)
+    if (this.loginProcesses.has(accountId)) return
+    if ((this.interactiveOps.get(accountId) ?? 0) > 0) return
+    const proc = this.processes.get(accountId)
+    if (!proc || proc.child.exitCode !== null || !proc.targetId) return
+    const timer = setTimeout(() => {
+      this.parkTimers.delete(accountId)
+      void this.parkAccount(accountId).catch(() => {})
+    }, delayMs)
+    timer.unref()
+    this.parkTimers.set(accountId, timer)
+  }
+
+  /** Marks the start of an interactive DOM operation (typing/clicking) that needs the tab visible. */
+  beginInteractiveOperation(accountId: string): void {
+    this.clearParkTimer(accountId)
+    this.interactiveOps.set(accountId, (this.interactiveOps.get(accountId) ?? 0) + 1)
+  }
+
+  /** Ends an interactive DOM operation and schedules tab parking even if network streaming continues. */
+  endInteractiveOperation(accountId: string): void {
+    const next = Math.max(0, (this.interactiveOps.get(accountId) ?? 0) - 1)
+    if (next === 0) {
+      this.interactiveOps.delete(accountId)
+      this.schedulePark(accountId)
+    } else {
+      this.interactiveOps.set(accountId, next)
+    }
+  }
+
+  private scheduleIdleStop(accountId: string): void {
+    this.clearIdleTimer(accountId)
+    if ((this.activeOps.get(accountId) ?? 0) > 0) return
+    if (!this.processes.has(accountId)) return
+    if (this.loginProcesses.has(accountId)) return
+    const timer = setTimeout(() => {
+      this.idleTimers.delete(accountId)
+      if ((this.activeOps.get(accountId) ?? 0) > 0) return
+      if (this.loginProcesses.has(accountId)) return
+      this.stopAccount(accountId)
+    }, GHOST_IDLE_TIMEOUT_MS)
+    timer.unref()
+    this.idleTimers.set(accountId, timer)
+  }
+
+  /** Marks the start of a prompt/reply/capture operation so idle auto-stop will not interrupt it. */
+  beginOperation(accountId: string): void {
+    this.clearIdleTimer(accountId)
+    this.activeOps.set(accountId, (this.activeOps.get(accountId) ?? 0) + 1)
+    this.ensureKeepAliveTimer(accountId)
+  }
+
+  /** Ends an operation and schedules the idle auto-stop timer without freezing live SSE streams. */
+  endOperation(accountId: string): void {
+    const next = Math.max(0, (this.activeOps.get(accountId) ?? 0) - 1)
+    if (next === 0) {
+      this.activeOps.delete(accountId)
+      this.clearKeepAliveTimer(accountId)
+      this.scheduleIdleStop(accountId)
+    } else {
+      this.activeOps.set(accountId, next)
+    }
+  }
+
+  listStatuses(): GhostTargetStatus[] {
+    return this.registry.list()
+  }
+
+  getStatus(accountId: string): GhostTargetStatus | undefined {
+    return this.registry.get(accountId)
+  }
+
+  private async waitForCdpReady(port: number, timeoutMs = 12000): Promise<void> {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      try {
+        await listCdpTargets(port)
+        return
+      } catch {
+        await sleep(250)
+      }
+    }
+    throw new Error(`Ghost Chrome CDP did not become ready on port ${port}.`)
+  }
+
+  private async stopChildAndWait(child: ChildProcess, timeoutMs = 2500): Promise<void> {
+    if (child.exitCode !== null) return
+    await new Promise<void>((resolve) => {
+      let settled = false
+      const done = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(forceTimer)
+        clearTimeout(giveUpTimer)
+        resolve()
+      }
+      child.once('exit', done)
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        done()
+        return
+      }
+      const forceTimer = setTimeout(() => {
+        if (child.exitCode === null) {
+          try {
+            child.kill('SIGKILL')
+          } catch {
+            // Ignore.
+          }
+        }
+      }, Math.min(1200, timeoutMs - 200))
+      const giveUpTimer = setTimeout(done, timeoutMs)
+    })
+  }
+
+  private async captureCookiesFromOpenLogin(
+    proc: ManagedGhostProcess,
+    targetUrl: string
+  ): Promise<CdpCookieParam[]> {
+    if (proc.port <= 0 || proc.child.exitCode !== null) return []
+    try {
+      const targets = await listCdpTargets(proc.port)
+      const target = chooseBestCdpTarget(targets, targetUrl)
+      if (!target) return []
+      return await getCdpCookies(target.webSocketDebuggerUrl, 4000)
+    } catch {
+      return []
+    }
+  }
+
+  private async releaseProfileLock(accountId: string): Promise<void> {
+    this.stopNetworkObserver(accountId)
+    const loginProc = this.loginProcesses.get(accountId)
+    if (loginProc) {
+      this.loginProcesses.delete(accountId)
+      await this.stopChildAndWait(loginProc.child)
+    }
+    const ghostProc = this.processes.get(accountId)
+    if (ghostProc) {
+      this.processes.delete(accountId)
+      await this.stopChildAndWait(ghostProc.child)
+    }
+  }
+
+  private async ensureProcess(input: GhostSyncTabInput): Promise<ManagedGhostProcess> {
+    const openLogin = this.loginProcesses.get(input.accountId)
+    if (openLogin && openLogin.child.exitCode === null) {
+      this.loginProcesses.delete(input.accountId)
+      await this.stopChildAndWait(openLogin.child)
+    }
+
+    const existing = this.processes.get(input.accountId)
+    if (existing && existing.child.exitCode === null && !existing.child.killed) {
+      const alive = await listCdpTargets(existing.port).then(
+        () => true,
+        () => false
+      )
+      if (alive) return existing
+      this.killProcess(existing)
+      this.processes.delete(input.accountId)
+    }
+
+    const executable = await detectSystemChromeExecutable()
+    if (!executable) {
+      throw new Error(
+        'Google Chrome or Chromium is required for Ghost Playground mode. Install Chrome/Chromium or use Official CDP.'
+      )
+    }
+
+    const profileDir = this.getProfileDir(input.accountId)
+    await mkdir(profileDir, { recursive: true })
+    const port = await findFreeLoopbackPort()
+    const cleanUa = await resolveCleanChromeUserAgent(executable)
+
+    // Strictly NO SwiftShader/GPU flags and NO anti-throttling flags.
+    // Animations are killed in-page via CSS + prefers-reduced-motion; tabs stay active (never frozen).
+    const args = [
+      '--headless=new',
+      '--remote-debugging-address=127.0.0.1',
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profileDir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-blink-features=AutomationControlled',
+      '--ozone-override-screen-size=1280,900',
+      '--window-size=1280,900',
+      ...(cleanUa ? [`--user-agent=${cleanUa}`] : []),
+      'about:blank'
+    ]
+
+    const child = spawn(executable, args, {
+      stdio: 'ignore',
+      windowsHide: true
+    })
+
+    const proc: ManagedGhostProcess = { port, child, profileDir }
+    this.processes.set(input.accountId, proc)
+
+    child.once('exit', () => {
+      const current = this.processes.get(input.accountId)
+      if (current === proc) {
+        this.processes.delete(input.accountId)
+        this.clearIdleTimer(input.accountId)
+        this.clearParkTimer(input.accountId)
+        this.clearKeepAliveTimer(input.accountId)
+        this.interactiveOps.delete(input.accountId)
+        const status = this.registry.get(input.accountId)
+        if (status && status.state !== 'error') {
+          this.registry.patch(input.accountId, {
+            state: 'stopped',
+            port: undefined,
+            wsUrl: undefined
+          })
+          this.emit()
+        }
+      }
+    })
+
+    child.once('error', (err) => {
+      const current = this.processes.get(input.accountId)
+      if (current === proc) {
+        this.processes.delete(input.accountId)
+        this.clearIdleTimer(input.accountId)
+        this.clearParkTimer(input.accountId)
+        this.clearKeepAliveTimer(input.accountId)
+        this.interactiveOps.delete(input.accountId)
+        this.registry.upsert({
+          accountId: input.accountId,
+          adapterId: input.adapterId,
+          label: input.label,
+          state: 'error',
+          targetUrl: input.targetUrl,
+          errorMessage: err.message
+        })
+        this.emit()
+      }
+    })
+
+    await this.waitForCdpReady(port)
+    return proc
+  }
+
+  private async runSync(
+    input: GhostSyncTabInput,
+    options?: { syncElectronCookies?: boolean }
+  ): Promise<GhostTargetStatus> {
+    this.registry.upsert({
+      accountId: input.accountId,
+      adapterId: input.adapterId,
+      label: input.label,
+      state: 'starting',
+      targetUrl: input.targetUrl
+    })
+    this.emit()
+
+    try {
+      // If an official visible Chrome Debug/Login window is open, capture its live session cookies before closing.
+      let handoffCookies: CdpCookieParam[] = []
+      const openLogin = this.loginProcesses.get(input.accountId)
+      if (openLogin && openLogin.child.exitCode === null) {
+        handoffCookies = await this.captureCookiesFromOpenLogin(openLogin, input.targetUrl)
+      }
+
+      const proc = await this.ensureProcess(input)
+
+      this.registry.patch(input.accountId, {
+        state: 'syncing',
+        port: proc.port,
+        errorMessage: undefined
+      })
+      this.emit()
+
+      let cookiesToPush: CdpCookieParam[] = handoffCookies
+      if (cookiesToPush.length === 0 && options?.syncElectronCookies !== false) {
+        const rawCookies = await session.fromPartition(input.partition).cookies.get({})
+        // Never let anonymous Electron pre-login cookies (NID / __Host-GAPS) clobber a real Chrome profile.
+        if (hasAuthenticatedCookies(rawCookies)) {
+          cookiesToPush = serializeElectronCookiesForCdp(rawCookies, {
+            targetUrl: input.targetUrl
+          })
+        }
+      }
+
+      const targets = await listCdpTargets(proc.port)
+      const excludeIds = proc.parkTargetId ? new Set([proc.parkTargetId]) : undefined
+      let target = chooseBestCdpTarget(targets, input.targetUrl, excludeIds)
+      if (!target) {
+        target = await createCdpTarget(proc.port, 'about:blank')
+      }
+      proc.targetId = target.id
+      proc.parked = false
+
+      // Apply clean desktop UA, screen metrics, and permanent text-only CSS killer.
+      await applyCleanChromeUserAgentOverride(target.webSocketDebuggerUrl)
+      await applyCleanScreenMetrics(target.webSocketDebuggerUrl, 1280, 900)
+      await applyTextOnlyAnimationKiller(target.webSocketDebuggerUrl)
+
+      if (cookiesToPush.length > 0) {
+        await setCdpCookies(target.webSocketDebuggerUrl, cookiesToPush)
+      }
+
+      await navigateCdpTarget(target.webSocketDebuggerUrl, input.targetUrl)
+
+      // Give the target page time to finish passive SSO redirects and SPA input hydration.
+      let finalUrl = input.targetUrl
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await sleep(500)
+        try {
+          const probe = await evalInCdpTarget<{
+            href: string
+            readyState: string
+            hasInput: boolean
+          }>(
+            target.webSocketDebuggerUrl,
+            `({ href: location.href, readyState: document.readyState, hasInput: Boolean(document.querySelector('textarea, [role="textbox"], [contenteditable]:not([contenteditable="false"])')) })`,
+            3000
+          )
+          if (probe?.href && probe.href !== 'about:blank') {
+            finalUrl = probe.href
+            const isAuthHop = detectAuthRedirectUrl(probe.href, input.targetUrl)
+            if (!isAuthHop && probe.readyState === 'complete' && probe.hasInput) {
+              break
+            }
+            if (isAuthHop && probe.readyState === 'complete' && attempt >= 6) {
+              break
+            }
+          }
+        } catch {
+          // Target may still be transitioning during navigation.
+        }
+      }
+
+      // Re-apply style defensively in case the SPA replaced <head> during hydration.
+      await applyTextOnlyAnimationKiller(target.webSocketDebuggerUrl)
+
+      const needsLogin = detectAuthRedirectUrl(finalUrl, input.targetUrl)
+      if (needsLogin) {
+        this.stopNetworkObserver(input.accountId)
+      } else {
+        this.startNetworkObserverIfSupported(input.accountId, input.adapterId, target.webSocketDebuggerUrl)
+      }
+      const updated = this.registry.upsert({
+        accountId: input.accountId,
+        adapterId: input.adapterId,
+        label: input.label,
+        state: needsLogin ? 'needs-login' : 'ready',
+        port: proc.port,
+        wsUrl: target.webSocketDebuggerUrl,
+        targetUrl: finalUrl,
+        lastSyncedAt: new Date().toISOString(),
+        syncedCookieCount: cookiesToPush.length,
+        errorMessage: needsLogin
+          ? 'Sign-in required. Click Chrome Login / Debug, wait until AI Studio opens, then click Resume Ghost.'
+          : undefined
+      })
+      if (!needsLogin && (this.interactiveOps.get(input.accountId) ?? 0) === 0) {
+        await this.parkAccount(input.accountId)
+      }
+      this.emit()
+      return updated
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to start Ghost Headless Chrome.'
+      const failed = this.registry.upsert({
+        accountId: input.accountId,
+        adapterId: input.adapterId,
+        label: input.label,
+        state: 'error',
+        targetUrl: input.targetUrl,
+        errorMessage: message
+      })
+      this.emit()
+      return failed
+    }
+  }
+
+  /**
+   * Opens pure official visible Google Chrome (NO --headless=new, NO animation killer)
+   * on this account's isolated profile for native login, media inspection, or R&D debugging.
+   * Closing Chrome (or clicking Resume Ghost) hands live cookies back to silent Ghost mode.
+   */
+  async launchLoginWindow(input: GhostSyncTabInput): Promise<GhostTargetStatus> {
+    const activeLogin = this.loginProcesses.get(input.accountId)
+    if (activeLogin && activeLogin.child.exitCode === null) {
+      const current = this.registry.get(input.accountId)
+      if (current) return current
+    }
+
+    const executable = await detectSystemChromeExecutable()
+    if (!executable) {
+      const failed = this.registry.upsert({
+        accountId: input.accountId,
+        adapterId: input.adapterId,
+        label: input.label,
+        state: 'error',
+        targetUrl: input.targetUrl,
+        errorMessage:
+          'Google Chrome or Chromium was not found on this machine. Install Chrome/Chromium to sign in.'
+      })
+      this.emit()
+      return failed
+    }
+
+    this.clearIdleTimer(input.accountId)
+    this.clearParkTimer(input.accountId)
+    this.clearKeepAliveTimer(input.accountId)
+    this.interactiveOps.delete(input.accountId)
+    await this.releaseProfileLock(input.accountId)
+    const profileDir = this.getProfileDir(input.accountId)
+    await mkdir(profileDir, { recursive: true })
+    const loginPort = await findFreeLoopbackPort()
+
+    const child = spawn(
+      executable,
+      [
+        '--remote-debugging-address=127.0.0.1',
+        `--remote-debugging-port=${loginPort}`,
+        `--user-data-dir=${profileDir}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--new-window',
+        input.targetUrl
+      ],
+      {
+        stdio: 'ignore'
+      }
+    )
+    const proc: ManagedGhostProcess = { port: loginPort, child, profileDir }
+    this.loginProcesses.set(input.accountId, proc)
+
+    const status = this.registry.upsert({
+      accountId: input.accountId,
+      adapterId: input.adapterId,
+      label: input.label,
+      state: 'logging-in',
+      port: loginPort,
+      targetUrl: input.targetUrl,
+      errorMessage:
+        'Official Chrome is open (native GPU/VSync). Sign in or debug, then click Resume Ghost (or close Chrome).'
+    })
+    this.emit()
+
+    child.once('exit', () => {
+      const current = this.loginProcesses.get(input.accountId)
+      if (current !== proc) return
+      this.loginProcesses.delete(input.accountId)
+      void this.syncTab(input, { syncElectronCookies: false }).catch(() => {})
+    })
+
+    child.once('error', (err) => {
+      const current = this.loginProcesses.get(input.accountId)
+      if (current !== proc) return
+      this.loginProcesses.delete(input.accountId)
+      this.registry.upsert({
+        accountId: input.accountId,
+        adapterId: input.adapterId,
+        label: input.label,
+        state: 'error',
+        targetUrl: input.targetUrl,
+        errorMessage: err.message
+      })
+      this.emit()
+    })
+
+    return status
+  }
+
+  /** Forces a fresh Ghost CDP sync/boot and navigates to the target URL. */
+  async syncTab(
+    input: GhostSyncTabInput,
+    options?: { syncElectronCookies?: boolean }
+  ): Promise<GhostTargetStatus> {
+    const existingFlight = this.inFlight.get(input.accountId)
+    if (existingFlight) return existingFlight
+    this.beginOperation(input.accountId)
+    const task = this.runSync(input, options).finally(() => {
+      this.inFlight.delete(input.accountId)
+      this.endOperation(input.accountId)
+    })
+    this.inFlight.set(input.accountId, task)
+    return task
+  }
+
+  /** Returns a ready Ghost CDP target for a Playground tab, spawning/reconnecting if needed. */
+  async ensureReadyForTab(input: GhostSyncTabInput): Promise<GhostTargetStatus> {
+    const current = this.registry.get(input.accountId)
+    const activeLogin = this.loginProcesses.get(input.accountId)
+    if (current?.state === 'logging-in' && activeLogin && activeLogin.child.exitCode === null) {
+      return current
+    }
+    const proc = this.processes.get(input.accountId)
+    if (
+      current &&
+      current.state === 'ready' &&
+      current.wsUrl &&
+      proc &&
+      proc.child.exitCode === null
+    ) {
+      const alive = await listCdpTargets(proc.port).then(
+        (list) => list.some((t) => t.webSocketDebuggerUrl === current.wsUrl),
+        () => false
+      )
+      if (alive) {
+        // Verify the page responds and has not drifted to a sign-in challenge.
+        const probe = await evalInCdpTarget<string>(current.wsUrl, 'location.href', 2500).catch(
+          () => null
+        )
+        if (probe !== null) {
+          if (probe && detectAuthRedirectUrl(probe, input.targetUrl)) {
+            const updated = this.registry.patch(input.accountId, {
+              state: 'needs-login',
+              targetUrl: probe,
+              errorMessage:
+                'Session expired. Click Chrome Login / Debug to sign in natively, then click Resume Ghost.'
+            })
+            this.emit()
+            return updated ?? current
+          }
+          this.startNetworkObserverIfSupported(input.accountId, input.adapterId, current.wsUrl)
+          return current
+        }
+      }
+    }
+    return this.syncTab(input)
+  }
+
+  private killProcess(proc: ManagedGhostProcess): void {
+    if (proc.child.exitCode !== null) return
+    try {
+      proc.child.kill('SIGTERM')
+    } catch {
+      // Ignore already exited process.
+    }
+    const ref = proc.child
+    setTimeout(() => {
+      if (ref.exitCode === null) {
+        try {
+          ref.kill('SIGKILL')
+        } catch {
+          // Ignore.
+        }
+      }
+    }, 1500).unref()
+  }
+
+  stopAccount(accountId: string): void {
+    this.stopNetworkObserver(accountId)
+    this.clearIdleTimer(accountId)
+    this.clearParkTimer(accountId)
+    this.clearKeepAliveTimer(accountId)
+    this.activeOps.delete(accountId)
+    this.interactiveOps.delete(accountId)
+    const loginProc = this.loginProcesses.get(accountId)
+    if (loginProc) {
+      this.loginProcesses.delete(accountId)
+      this.killProcess(loginProc)
+    }
+    const proc = this.processes.get(accountId)
+    if (proc) {
+      this.killProcess(proc)
+      this.processes.delete(accountId)
+    }
+    if (this.registry.patch(accountId, { state: 'stopped', port: undefined, wsUrl: undefined })) {
+      this.emit()
+    }
+  }
+
+  disposeAll(): void {
+    for (const observer of this.observers.values()) {
+      observer.stop()
+    }
+    this.observers.clear()
+    for (const timer of this.idleTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.idleTimers.clear()
+    for (const timer of this.parkTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.parkTimers.clear()
+    for (const timer of this.keepAliveTimers.values()) {
+      clearInterval(timer)
+    }
+    this.keepAliveTimers.clear()
+    this.activeOps.clear()
+    this.interactiveOps.clear()
+    for (const loginProc of this.loginProcesses.values()) {
+      this.killProcess(loginProc)
+    }
+    this.loginProcesses.clear()
+    for (const proc of this.processes.values()) {
+      this.killProcess(proc)
+    }
+    this.processes.clear()
+    this.registry.clear()
+  }
+}

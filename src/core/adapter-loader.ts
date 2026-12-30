@@ -54,6 +54,8 @@ export interface SiteAdapter {
   selectors: SiteAdapterSelectors
   limitKeywords: string[]
   maxInputChars?: number
+  /** Drop the Electron and app tokens from this site's User-Agent. */
+  cleanUserAgent?: boolean
   controls?: SiteAdapterControls
   notes?: string
 }
@@ -259,6 +261,7 @@ export function validateSiteAdapter(raw: unknown): SiteAdapter {
 
   const controls = obj.controls !== undefined ? validateAdapterControls(obj.controls) : undefined
   const notes = typeof obj.notes === 'string' ? obj.notes : undefined
+  const cleanUserAgent = obj.cleanUserAgent === true
 
   return {
     schemaVersion: 1,
@@ -277,6 +280,7 @@ export function validateSiteAdapter(raw: unknown): SiteAdapter {
     limitKeywords,
     ...(maxInputChars !== undefined ? { maxInputChars } : {}),
     ...(controls !== undefined ? { controls } : {}),
+    ...(cleanUserAgent ? { cleanUserAgent } : {}),
     ...(notes !== undefined ? { notes } : {})
   }
 }

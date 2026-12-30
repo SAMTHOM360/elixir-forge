@@ -7,6 +7,7 @@
   "enabled": true,
   "authMode": "webview-or-cdp",
   "maxInputChars": 24000,
+  "cleanUserAgent": true,
   "selectors": {
     "input": "textarea#chat-input, textarea[placeholder*='DeepSeek' i], textarea[placeholder], div[contenteditable='true'], textarea",
     "sendButton": "div[role='button'][aria-disabled]:has(svg), button[aria-label*='Send' i], button[type='submit']",

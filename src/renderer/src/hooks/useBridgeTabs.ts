@@ -5,6 +5,7 @@ import type {
   BrowserTabDto,
   CommandAssessmentDto,
   CreateCustomAdapterInputDto,
+  GhostTargetStatusDto,
   SiteAdapterDto
 } from '@shared/ipc'
 
@@ -58,6 +59,8 @@ export function useBridgeTabs({
   const [cdpTarget, setCdpTarget] = useState<{ wsUrl: string; title: string; adapterId: string } | null>(
     null
   )
+  const [ghostStatuses, setGhostStatuses] = useState<GhostTargetStatusDto[]>([])
+  const [ghostSyncingTabId, setGhostSyncingTabId] = useState<string | null>(null)
   const [bridgeBusy, setBridgeBusy] = useState<boolean>(false)
   const [watching, setWatching] = useState<boolean>(false)
   const [watchStatus, setWatchStatus] = useState<string>('')
@@ -76,12 +79,17 @@ export function useBridgeTabs({
 
   useEffect(() => {
     let mounted = true
-    Promise.all([window.elixir.listAdapters(), window.elixir.listTabs()])
-      .then(([adRes, tabSnap]) => {
+    Promise.all([
+      window.elixir.listAdapters(),
+      window.elixir.listTabs(),
+      window.elixir.getGhostStatuses()
+    ])
+      .then(([adRes, tabSnap, ghostList]) => {
         if (!mounted) return
         setAdapters(adRes.adapters)
         setTabs(tabSnap.tabs)
         setActiveTabId(tabSnap.activeTabId)
+        setGhostStatuses(ghostList)
       })
       .catch(() => {})
 
@@ -89,10 +97,14 @@ export function useBridgeTabs({
       setTabs(snap.tabs)
       setActiveTabId(snap.activeTabId)
     })
+    const unsubGhost = window.elixir.onGhostStateChanged((list) => {
+      setGhostStatuses(list)
+    })
 
     return () => {
       mounted = false
       unsub()
+      unsubGhost()
     }
   }, [])
 
@@ -124,6 +136,72 @@ export function useBridgeTabs({
     setTabs(snap.tabs)
     setActiveTabId(snap.activeTabId)
   }, [])
+
+  const handleSyncGhostTab = useCallback(
+    async (tabId: string): Promise<GhostTargetStatusDto | null> => {
+      setGhostSyncingTabId(tabId)
+      setBridgeErrors([])
+      try {
+        const status = await window.elixir.syncGhostTab(tabId)
+        setGhostStatuses((prev) => {
+          const rest = prev.filter((item) => item.accountId !== status.accountId)
+          return [...rest, status]
+        })
+        if (status.state === 'ready') {
+          showNotice(`Ghost Chrome ready (${status.syncedCookieCount ?? 0} synced cookies)`)
+        } else if (status.state === 'needs-login') {
+          showNotice('Click Chrome Login / Debug to sign into Google natively')
+          setBridgeErrors([status.errorMessage || 'Google sign-in required for Ghost Chrome.'])
+        } else if (status.errorMessage) {
+          setBridgeErrors([status.errorMessage])
+        }
+        return status
+      } catch (err: unknown) {
+        setBridgeErrors([err instanceof Error ? err.message : 'Ghost Chrome cookie sync failed.'])
+        return null
+      } finally {
+        setGhostSyncingTabId(null)
+      }
+    },
+    [showNotice]
+  )
+
+  const handleLoginGhostTab = useCallback(
+    async (tabId: string): Promise<GhostTargetStatusDto | null> => {
+      setBridgeErrors([])
+      try {
+        const status = await window.elixir.loginGhostTab(tabId)
+        setGhostStatuses((prev) => {
+          const rest = prev.filter((item) => item.accountId !== status.accountId)
+          return [...rest, status]
+        })
+        if (status.state === 'logging-in') {
+          showNotice('Official Chrome opened (native GPU/VSync). Click Resume Ghost when done')
+        } else if (status.errorMessage) {
+          setBridgeErrors([status.errorMessage])
+        }
+        return status
+      } catch (err: unknown) {
+        setBridgeErrors([err instanceof Error ? err.message : 'Failed to open Chrome Login / Debug window.'])
+        return null
+      }
+    },
+    [showNotice]
+  )
+
+  const handleStopGhostTab = useCallback(
+    async (tabId: string): Promise<void> => {
+      stopWatching()
+      try {
+        const updated = await window.elixir.stopGhostTab(tabId)
+        setGhostStatuses(updated)
+        showNotice('Ghost Chrome sleeping (0% CPU — wakes automatically on next prompt)')
+      } catch (err: unknown) {
+        setBridgeErrors([err instanceof Error ? err.message : 'Failed to stop Ghost Chrome.'])
+      }
+    },
+    [showNotice, stopWatching]
+  )
 
   const handleCreateTab = useCallback(
     async (adapterId: string, label?: string) => {
@@ -493,6 +571,11 @@ export function useBridgeTabs({
     setCdpModalOpen,
     cdpTarget,
     setCdpTarget,
+    ghostStatuses,
+    ghostSyncingTabId,
+    handleSyncGhostTab,
+    handleLoginGhostTab,
+    handleStopGhostTab,
     bridgeBusy,
     watching,
     watchStatus,

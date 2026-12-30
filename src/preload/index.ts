@@ -25,6 +25,7 @@ import {
   type CreateTabInputDto,
   type EditExecutionModeDto,
   type ElixirApi,
+  type GhostTargetStatusDto,
   type HandoffBriefDto,
   type HandoffBriefRequestDto,
   type McpListResultDto,
@@ -115,6 +116,23 @@ const api: ElixirApi = {
     ipcRenderer.invoke(IPC_CHANNELS.CDP_LAUNCH_CHROME, initialUrl, port),
   listCdpTargets: (port?: number): Promise<CdpTargetDto[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.CDP_LIST_TARGETS, port),
+  getGhostStatuses: (): Promise<GhostTargetStatusDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.GHOST_STATUS),
+  syncGhostTab: (tabId: string): Promise<GhostTargetStatusDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.GHOST_SYNC_TAB, tabId),
+  loginGhostTab: (tabId: string): Promise<GhostTargetStatusDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.GHOST_LOGIN_TAB, tabId),
+  stopGhostTab: (tabId: string): Promise<GhostTargetStatusDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.GHOST_STOP_TAB, tabId),
+  onGhostStateChanged: (listener: (statuses: GhostTargetStatusDto[]) => void): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, statuses: GhostTargetStatusDto[]) => {
+      listener(statuses)
+    }
+    ipcRenderer.on(IPC_CHANNELS.GHOST_STATE_CHANGED, wrapped)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.GHOST_STATE_CHANGED, wrapped)
+    }
+  },
   sendPromptToTarget: (input: BridgeSendInputDto): Promise<BridgeSendResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.BRIDGE_SEND_PROMPT, input),
   captureFromTarget: (

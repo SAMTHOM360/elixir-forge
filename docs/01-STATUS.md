@@ -2,8 +2,8 @@
 
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
-- **Last Updated:** 2026-12-28
-- **Last Working State:** Milestone 2C complete & committed (`14baa9b` on `exp/native-ua-google-login`, `typecheck` PASS, `npm test` 54/54 PASS across 28 suites, `build` clean). Rolled back Headless Ghost Chrome to lightweight Real System Chrome CDP (zero idle CPU, full GPU VSync), added extensible `SiteAdapterControls` (`adapter-loader.ts` + `ai-studio.json`/`claude.json`/`chatgpt.json`), `buildReadEngineControlsScript` / `buildApplyEngineControlsScript` (`dom-scripts.ts`), `ENGINE_CONTROLS_*` IPC, and contextual composer controls.
+- **Last Updated:** 2026-12-30
+- **Last Working State:** Ghost Headless Chrome (`--headless=new`) CPU core-pinning **solved on Ubuntu 22** via `about:blank` Tab Parking (`blur()` + `Target.activateTarget` + 600ms grace delay). `VizCompositorTh` dropped from `72.8%` to `0.0%` (idle renderer `~0.3%`, post-reply `~2.0%`), BotGuard `[7]` bypassed, zero Xvfb/taskbar icon. Extended `GHOST_IDLE_TIMEOUT_MS` to **5 min** and added a **45s CDP keep-alive tick** during long active ops (`activeOps > 0`). WIP changes ready to commit on `exp/native-ua-google-login`.
 - **Active Task:** Milestone 2D — Live Control Execution & Web-AI CDP/Anti-Detection Hardening (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`).
 - **Next Immediate Step:** Execute Task 2D.1 (fix Model/Effort live DOM dispatch & selectors for Claude/AI Studio/ChatGPT) -> Task 2D.2 (ChatGPT Google OAuth "JS turned off" fix & CDP support) -> Task 2D.3 (DeepSeek "Abnormal usage environment" anti-detection & CDP support).
 

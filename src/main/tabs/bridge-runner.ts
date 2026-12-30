@@ -46,7 +46,9 @@ import {
   runSafeWorkspaceCommand,
   runTerminalSessionCommand
 } from '../tool-runtime'
+import { isPlaygroundAdapter } from '@core/ghost-cdp'
 import { evalInCdpTarget } from './cdp-bridge'
+import type { GhostCdpManager } from './ghost-cdp-manager'
 import type { TabManager } from './tab-manager'
 
 const DEFAULT_MAX_INPUT_CHARS = 25_000
@@ -98,9 +100,11 @@ function shouldAutoNavigateToAdapterUrl(currentHref: string | undefined, adapter
 
 export class BridgeRunner {
   private readonly tabManager: TabManager
+  private readonly ghostManager?: GhostCdpManager
 
-  constructor(tabManager: TabManager) {
+  constructor(tabManager: TabManager, ghostManager?: GhostCdpManager) {
     this.tabManager = tabManager
+    this.ghostManager = ghostManager
   }
 
   private async resolveTarget(target: BridgeTarget): Promise<{ label: string; adapter: SiteAdapter }> {
@@ -114,11 +118,77 @@ export class BridgeRunner {
     return { label: target.label || `${adapter.name} (CDP)`, adapter }
   }
 
-  private async evalTarget<T>(target: BridgeTarget, script: string): Promise<T> {
-    if (target.kind === 'tab') {
-      return this.tabManager.evaluateInTab<T>(target.tabId, script)
+  private async resolveExecutionTarget(target: BridgeTarget): Promise<BridgeTarget> {
+    if (target.kind === 'cdp' || !this.ghostManager) {
+      return target
     }
-    return evalInCdpTarget<T>(target.wsUrl, script)
+    const info = await this.tabManager.getTabSessionInfo(target.tabId)
+    if (!isPlaygroundAdapter(info.adapter.id)) {
+      return target
+    }
+    const ghost = await this.ghostManager.ensureReadyForTab({
+      accountId: info.id,
+      adapterId: info.adapter.id,
+      label: info.label,
+      partition: info.partition,
+      targetUrl: info.adapter.url
+    })
+    if (ghost.state === 'logging-in') {
+      throw new Error(
+        ghost.errorMessage ||
+          `Official Chrome is open for ${info.label}. Finish signing in/debugging, then click Resume Ghost (or close Chrome).`
+      )
+    }
+    if (ghost.state === 'needs-login') {
+      throw new Error(
+        ghost.errorMessage ||
+          `Google sign-in required for ${info.label}. Click Chrome Login / Debug, sign in natively, then click Resume Ghost.`
+      )
+    }
+    if (ghost.state !== 'ready' || !ghost.wsUrl) {
+      throw new Error(
+        ghost.errorMessage || `Ghost Headless Chrome is not ready for ${info.label}.`
+      )
+    }
+    return {
+      kind: 'cdp',
+      wsUrl: ghost.wsUrl,
+      adapterId: info.adapter.id,
+      label: info.label
+    }
+  }
+
+  private async evalTarget<T>(
+    target: BridgeTarget,
+    script: string,
+    options?: { interactive?: boolean }
+  ): Promise<T> {
+    const ghostAccountId =
+      target.kind === 'tab' && this.ghostManager ? target.tabId : null
+    const interactive = Boolean(options?.interactive && ghostAccountId && this.ghostManager)
+    if (ghostAccountId && this.ghostManager) {
+      this.ghostManager.beginOperation(ghostAccountId)
+      if (interactive) {
+        this.ghostManager.beginInteractiveOperation(ghostAccountId)
+      }
+    }
+    try {
+      const resolved = await this.resolveExecutionTarget(target)
+      if (resolved.kind === 'tab') {
+        return await this.tabManager.evaluateInTab<T>(resolved.tabId, script)
+      }
+      if (interactive && ghostAccountId && this.ghostManager) {
+        await this.ghostManager.unparkAccount(ghostAccountId)
+      }
+      return await evalInCdpTarget<T>(resolved.wsUrl, script)
+    } finally {
+      if (ghostAccountId && this.ghostManager) {
+        if (interactive) {
+          this.ghostManager.endInteractiveOperation(ghostAccountId)
+        }
+        this.ghostManager.endOperation(ghostAccountId)
+      }
+    }
   }
 
   async sendPrompt(input: BridgeSendInputDto): Promise<BridgeSendResultDto> {
@@ -258,12 +328,13 @@ export class BridgeRunner {
       sent: boolean
       reason?: string
       currentHref?: string
-    }>(input.target, script)
+    }>(input.target, script, { interactive: true })
 
     if (!res?.ok && shouldAutoNavigateToAdapterUrl(res?.currentHref, adapter.url)) {
       await this.evalTarget(
         input.target,
-        `window.location.href = ${JSON.stringify(adapter.url)}`
+        `window.location.href = ${JSON.stringify(adapter.url)}`,
+        { interactive: true }
       ).catch(() => {})
       for (let attempt = 0; attempt < 5; attempt += 1) {
         await new Promise((r) => setTimeout(r, 1200))
@@ -273,10 +344,25 @@ export class BridgeRunner {
             sent: boolean
             reason?: string
             currentHref?: string
-          }>(input.target, script)
+          }>(input.target, script, { interactive: true })
           if (res?.ok) break
         } catch {
           // Page may still be navigating; retry until ready.
+        }
+      }
+    } else if (!res?.ok && /Input element not found/i.test(res?.reason || '')) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await new Promise((r) => setTimeout(r, 900))
+        try {
+          res = await this.evalTarget<{
+            ok: boolean
+            sent: boolean
+            reason?: string
+            currentHref?: string
+          }>(input.target, script, { interactive: true })
+          if (res?.ok) break
+        } catch {
+          // Page may still be hydrating; retry briefly.
         }
       }
     }
@@ -294,6 +380,72 @@ export class BridgeRunner {
     options?: BridgeCaptureOptionsDto
   ): Promise<BridgeCaptureResultDto> {
     const { label, adapter } = await this.resolveTarget(target)
+
+    // Prefer CDP browser-level Network observation for Ghost AI Studio (zero DOM polling, clean RPC text).
+    if (target.kind === 'tab' && this.ghostManager && adapter.id.toLowerCase() === 'ai-studio') {
+      const netSnap = this.ghostManager.getNetworkSnapshot(target.tabId)
+      if (netSnap?.connected) {
+        if (options?.statusOnly) {
+          const limitSignal = netSnap.latestError
+            ? detectRateLimitSignal(netSnap.latestError, adapter)
+            : netSnap.latestText
+              ? detectRateLimitSignal(netSnap.latestText, adapter)
+              : null
+          return {
+            isGenerating: netSnap.isGenerating,
+            limitWarning: limitSignal,
+            responseDigest: netSnap.latestDigest ?? '',
+            stagedPaths: [],
+            readCount: 0,
+            searchCount: 0,
+            followUpMarkdown: '',
+            errors: []
+          }
+        }
+
+        if (!netSnap.isGenerating && (netSnap.latestText || netSnap.latestError)) {
+          const rpcText = netSnap.latestText
+          const rpcError = netSnap.latestError
+          const limitWarning = detectRateLimitSignal(rpcError ?? rpcText, adapter)
+          const result = rpcText
+            ? await this.processTextIntoWorkspace(rpcText, label, target)
+            : {
+                isGenerating: false,
+                limitWarning: null,
+                stagedPaths: [],
+                appliedPaths: [],
+                readCount: 0,
+                searchCount: 0,
+                followUpMarkdown: '',
+                pendingCommands: [],
+                errors: []
+              }
+          const errors = rpcError ? [rpcError, ...result.errors] : result.errors
+          const finalLimit = result.limitWarning ?? limitWarning
+          if (finalLimit) {
+            const root = getActiveWorkspaceRoot()
+            if (root) {
+              void getSharedMemoryStore()
+                .appendEvent(root, {
+                  kind: 'limit_hit',
+                  summary: `Possible rate limit on ${label} (${finalLimit})`,
+                  source: label
+                })
+                .catch(() => {})
+            }
+          }
+          return {
+            ...result,
+            errors,
+            isGenerating: false,
+            responseDigest: netSnap.latestDigest ?? undefined,
+            responseText: rpcText,
+            limitWarning: finalLimit
+          }
+        }
+      }
+    }
+
     const script = buildExtractResponseScript(adapter.selectors)
     const extracted = await this.evalTarget<ExtractedDomPayload>(target, script)
 
@@ -358,7 +510,7 @@ export class BridgeRunner {
       }
     }
     const script = buildApplyEngineControlsScript(adapter.controls, values)
-    return this.evalTarget<ApplyEngineControlsResult>(target, script)
+    return this.evalTarget<ApplyEngineControlsResult>(target, script, { interactive: true })
   }
 
   async attachFileToTarget(
@@ -401,7 +553,7 @@ export class BridgeRunner {
       mimeType,
       base64Data: rawBytes.toString('base64')
     })
-    const res = await this.evalTarget<AttachFileBrowserResult>(target, script)
+    const res = await this.evalTarget<AttachFileBrowserResult>(target, script, { interactive: true })
     if (!res?.ok) {
       throw new Error(res?.reason || `Failed to attach ${fileName} to target conversation.`)
     }

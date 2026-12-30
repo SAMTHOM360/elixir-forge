@@ -241,6 +241,16 @@ export class TabManager {
     // Keep Electron's native default User-Agent so it stays consistent with Sec-CH-UA
     // client hints (stripping Electron/ causes Google Sign-In to reject the browser).
     const tabSession = session.fromPartition(entry.record.partition)
+    if (entry.adapter.cleanUserAgent) {
+      const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '')
+      const hidden = new Set(['electron', normalize(app.getName())])
+      tabSession.setUserAgent(
+        app.userAgentFallback
+          .split(' ')
+          .filter((token) => !hidden.has(normalize(token.split('/')[0] ?? '')))
+          .join(' ')
+      )
+    }
     tabSession.webRequest.onCompleted(
       { urls: ['*://alkalimakersuite-pa.clients6.google.com/*', '*://waa-pa.clients6.google.com/*', '*://www.google.com/js/bg/*'] },
       (details) => {
@@ -508,6 +518,22 @@ export class TabManager {
       throw new Error(`Tab not found: "${tabId}"`) 
     }
     return { label: entry.record.label, adapter: entry.adapter }
+  }
+
+  async getTabSessionInfo(
+    tabId: string
+  ): Promise<{ id: string; label: string; partition: string; adapter: SiteAdapter }> {
+    await this.ensureInitialized()
+    const entry = this.entries.get(tabId)
+    if (!entry) {
+      throw new Error(`Tab not found: "${tabId}"`) 
+    }
+    return {
+      id: entry.record.id,
+      label: entry.record.label,
+      partition: entry.record.partition,
+      adapter: entry.adapter
+    }
   }
 
   async evaluateInTab<T = unknown>(tabId: string, script: string): Promise<T> {
