@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ClipboardPaste,
+  Clock,
   Copy,
   Cpu,
   Eraser,
@@ -19,6 +20,7 @@ import {
   Loader2,
   PanelRight,
   Paperclip,
+  Pause,
   RefreshCw,
   Send,
   SlidersHorizontal,
@@ -61,6 +63,50 @@ export interface UnifiedChatMessage {
 
 const ATTACHABLE_EXTS = new Set(['.txt', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.pdf', '.md', '.json'])
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
+
+function GhostIdleBadge({ status }: { status: GhostTargetStatusDto | null }) {
+  const idleStopAt =
+    status?.state === 'ready' && !status.idleTimerPaused ? status.idleStopAt : undefined
+  const isPaused = Boolean(status?.state === 'ready' && status.idleTimerPaused)
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+
+  useEffect(() => {
+    if (typeof idleStopAt !== 'number') return
+    setNowMs(Date.now())
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [idleStopAt])
+
+  if (isPaused) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-amber-200/90"
+        title="Response active — auto-sleep timer is paused (resets to 5:00 when finished)"
+      >
+        <Pause className="h-2.5 w-2.5 text-amber-300/90" />
+        <span>Sleep Paused</span>
+      </span>
+    )
+  }
+
+  if (typeof idleStopAt !== 'number') return null
+  const sec = Math.max(0, Math.ceil((idleStopAt - nowMs) / 1000))
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  const label = `${m}:${String(s).padStart(2, '0')}`
+
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1.5 rounded border border-forge-border bg-forge-elevated px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-forge-text/85"
+      title="Auto-sleep countdown (5 min idle) — Ghost Chrome stays parked at ~0% CPU until then"
+    >
+      <Clock className="h-2.5 w-2.5 text-forge-accent/80" />
+      <span>{label}</span>
+    </span>
+  )
+}
 
 function flattenAttachableFiles(nodes: FileNode[] | undefined): FileNode[] {
   if (!nodes) return []
@@ -393,6 +439,7 @@ export default function UnifiedChatPane({
                     : 'Web-AI'}
             </span>
           )}
+          {activeEngine?.category === 'playground' && <GhostIdleBadge status={activeGhostStatus} />}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">

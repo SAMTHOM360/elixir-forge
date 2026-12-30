@@ -43,6 +43,10 @@ export interface GhostTargetStatus {
   targetUrl?: string
   lastSyncedAt?: string
   syncedCookieCount?: number
+  /** Epoch ms when idle auto-stop fires (undefined while paused or stopped). */
+  idleStopAt?: number
+  /** True while an operation/stream is active and the idle sleep timer is paused. */
+  idleTimerPaused?: boolean
   errorMessage?: string
 }
 

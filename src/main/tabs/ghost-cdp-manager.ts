@@ -264,8 +264,13 @@ export class GhostCdpManager {
   private scheduleIdleStop(accountId: string): void {
     this.clearIdleTimer(accountId)
     if ((this.activeOps.get(accountId) ?? 0) > 0) return
-    if (!this.processes.has(accountId)) return
-    if (this.loginProcesses.has(accountId)) return
+    if (!this.processes.has(accountId) || this.loginProcesses.has(accountId)) {
+      if (this.registry.patch(accountId, { idleStopAt: undefined, idleTimerPaused: false })) {
+        this.emit()
+      }
+      return
+    }
+    const idleStopAt = Date.now() + GHOST_IDLE_TIMEOUT_MS
     const timer = setTimeout(() => {
       this.idleTimers.delete(accountId)
       if ((this.activeOps.get(accountId) ?? 0) > 0) return
@@ -274,16 +279,24 @@ export class GhostCdpManager {
     }, GHOST_IDLE_TIMEOUT_MS)
     timer.unref()
     this.idleTimers.set(accountId, timer)
+    if (this.registry.patch(accountId, { idleStopAt, idleTimerPaused: false })) {
+      this.emit()
+    }
   }
 
-  /** Marks the start of a prompt/reply/capture operation so idle auto-stop will not interrupt it. */
+  /** Marks the start of a prompt/reply/capture operation so idle auto-stop pauses cleanly. */
   beginOperation(accountId: string): void {
     this.clearIdleTimer(accountId)
     this.activeOps.set(accountId, (this.activeOps.get(accountId) ?? 0) + 1)
     this.ensureKeepAliveTimer(accountId)
+    const current = this.registry.get(accountId)
+    if (current && (!current.idleTimerPaused || current.idleStopAt !== undefined)) {
+      this.registry.patch(accountId, { idleStopAt: undefined, idleTimerPaused: true })
+      this.emit()
+    }
   }
 
-  /** Ends an operation and schedules the idle auto-stop timer without freezing live SSE streams. */
+  /** Ends an operation and resets the idle auto-stop countdown without freezing live SSE streams. */
   endOperation(accountId: string): void {
     const next = Math.max(0, (this.activeOps.get(accountId) ?? 0) - 1)
     if (next === 0) {
@@ -443,7 +456,9 @@ export class GhostCdpManager {
           this.registry.patch(input.accountId, {
             state: 'stopped',
             port: undefined,
-            wsUrl: undefined
+            wsUrl: undefined,
+            idleStopAt: undefined,
+            idleTimerPaused: false
           })
           this.emit()
         }
@@ -464,6 +479,8 @@ export class GhostCdpManager {
           label: input.label,
           state: 'error',
           targetUrl: input.targetUrl,
+          idleStopAt: undefined,
+          idleTimerPaused: false,
           errorMessage: err.message
         })
         this.emit()
@@ -706,10 +723,18 @@ export class GhostCdpManager {
     const existingFlight = this.inFlight.get(input.accountId)
     if (existingFlight) return existingFlight
     this.beginOperation(input.accountId)
-    const task = this.runSync(input, options).finally(() => {
-      this.inFlight.delete(input.accountId)
-      this.endOperation(input.accountId)
-    })
+    const task = (async () => {
+      try {
+        const result = await this.runSync(input, options)
+        this.endOperation(input.accountId)
+        return this.registry.get(input.accountId) ?? result
+      } catch (err) {
+        this.endOperation(input.accountId)
+        throw err
+      } finally {
+        this.inFlight.delete(input.accountId)
+      }
+    })()
     this.inFlight.set(input.accountId, task)
     return task
   }
@@ -793,7 +818,15 @@ export class GhostCdpManager {
       this.killProcess(proc)
       this.processes.delete(accountId)
     }
-    if (this.registry.patch(accountId, { state: 'stopped', port: undefined, wsUrl: undefined })) {
+    if (
+      this.registry.patch(accountId, {
+        state: 'stopped',
+        port: undefined,
+        wsUrl: undefined,
+        idleStopAt: undefined,
+        idleTimerPaused: false
+      })
+    ) {
       this.emit()
     }
   }
