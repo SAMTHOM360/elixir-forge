@@ -7,11 +7,13 @@ import {
   buildAttachFileScript,
   buildExtractResponseScript,
   buildInjectPromptScript,
+  buildScrapeAiStudioLiveControlsScript,
   MAX_ATTACHMENT_BYTES,
   resolveAttachmentType,
   type ApplyEngineControlsResult,
   type AttachFileBrowserResult,
-  type EngineControlValues
+  type EngineControlValues,
+  type ScrapedAiStudioLiveControls
 } from '@core/dom-scripts'
 import { buildInitPrompt } from '@core/init-prompt'
 import { loadSkills, resolveBuiltinSkillFile } from '@core/skills-loader'
@@ -510,7 +512,29 @@ export class BridgeRunner {
       }
     }
     const script = buildApplyEngineControlsScript(adapter.controls, values)
-    return this.evalTarget<ApplyEngineControlsResult>(target, script, { interactive: true })
+    const res = await this.evalTarget<ApplyEngineControlsResult>(target, script, { interactive: true })
+    if (
+      target.kind === 'tab' &&
+      this.ghostManager &&
+      adapter.id.toLowerCase() === 'ai-studio' &&
+      res.applied.length > 0
+    ) {
+      if (values.model) {
+        await new Promise((r) => setTimeout(r, 250))
+      }
+      const refreshed = await this.evalTarget<ScrapedAiStudioLiveControls>(
+        target,
+        buildScrapeAiStudioLiveControlsScript({
+          controls: adapter.controls,
+          includeModels: false
+        }),
+        { interactive: true }
+      ).catch(() => null)
+      if (refreshed) {
+        this.ghostManager.patchLiveControls(target.tabId, refreshed)
+      }
+    }
+    return res
   }
 
   async attachFileToTarget(

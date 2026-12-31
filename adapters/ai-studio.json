@@ -28,20 +28,20 @@
     ],
     "thinkingMode": "levels",
     "thinkingLabel": "Thinking level",
-    "thinkingLevels": ["Low", "Medium", "High"],
-    "supportsTemperature": true,
+    "thinkingLevels": ["Low", "Medium", "High", "Extra High"],
+    "supportsTemperature": false,
     "temperatureMin": 0,
     "temperatureMax": 2,
     "temperatureStep": 0.1,
     "defaultTemperature": 1,
     "supportsSystemPrompt": true,
     "selectors": {
-      "modelTrigger": "ms-model-selector button, button[aria-label*='Model' i]",
-      "modelOption": "[role='option'], [role='menuitem'], ms-model-selector-item, mat-option",
-      "thinkingTrigger": "ms-thinking-level button, mat-select[aria-label*='Thinking' i], button[aria-label*='Thinking' i]",
-      "thinkingOption": "[role='option'], mat-option, [role='menuitem']",
-      "temperatureInput": "input[aria-label*='Temperature' i], input[type='number'][max='2'], ms-slider input[type='number']",
-      "systemPromptInput": "textarea[aria-label*='System instructions' i], ms-system-instructions textarea"
+      "modelTrigger": "ms-model-selector button, ms-model-selector [role='button'], ms-model-selector .model-selector-card, button[aria-label*='Model' i]",
+      "modelOption": ".cdk-overlay-pane button:not([aria-label*='Close' i]):not([aria-label*='Star' i]):not([aria-label*='Copy' i]):not([aria-label*='Clear' i]):not([aria-label*='Periodic' i]), .cdk-overlay-pane mat-option, .cdk-overlay-pane [role='option'], .cdk-overlay-pane [role='menuitem'], ms-model-selector-item, [role='option'], [role='menuitem'], mat-option",
+      "thinkingTrigger": "ms-thinking-level mat-select, ms-thinking-level button, ms-thinking-budget mat-select, mat-select[aria-label*='Thinking' i], button[aria-label*='Thinking' i]",
+      "thinkingOption": ".cdk-overlay-pane mat-option, .cdk-overlay-pane [role='option'], [role='option'], mat-option, [role='menuitem']",
+      "temperatureInput": "ms-slider input[type='number'], input[aria-label*='Temperature' i], input[type='number'][max='2']",
+      "systemPromptInput": "textarea[aria-label*='System instructions' i], ms-system-instructions textarea, [aria-label*='System instructions' i] textarea"
     }
   },
   "notes": "Starter stub — selectors to be verified/tuned live during Phase 2. CDP attach recommended if Google blocks embedded sign-in."

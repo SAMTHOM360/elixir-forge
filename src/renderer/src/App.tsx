@@ -273,6 +273,30 @@ export default function App() {
     ? engineControlsMap[activeEngineKey] ?? {}
     : {}
 
+  const lastLiveControlsSyncRef = useRef<Record<string, string>>({})
+  useEffect(() => {
+    if (!activeEngine || activeEngine.category !== 'playground' || activeEngine.kind !== 'tab' || !activeEngineKey) {
+      return
+    }
+    const g = bridge.ghostStatuses.find((item) => item.accountId === activeEngine.tabId)
+    const live = g?.liveControls
+    if (!live?.updatedAt) return
+    if (lastLiveControlsSyncRef.current[activeEngineKey] === live.updatedAt) return
+    lastLiveControlsSyncRef.current[activeEngineKey] = live.updatedAt
+    const patch: Partial<EngineControlValuesDto> = {}
+    if (live.currentModelId) patch.model = live.currentModelId
+    if (live.currentThinkingLevel) patch.thinkingLevel = live.currentThinkingLevel
+    if (Object.keys(patch).length > 0) {
+      setEngineControlsMap((prev) => ({
+        ...prev,
+        [activeEngineKey]: {
+          ...(prev[activeEngineKey] ?? {}),
+          ...patch
+        }
+      }))
+    }
+  }, [activeEngine, activeEngineKey, bridge.ghostStatuses])
+
   const handleUpdateEngineControls = useCallback(
     (patch: Partial<EngineControlValuesDto>, applyLive = false) => {
       if (!activeEngine || !activeEngineKey) return
@@ -301,9 +325,15 @@ export default function App() {
           .then((res) => {
             if (res.applied.length > 0) {
               showNotice(`Applied: ${res.applied.join(', ')}`)
+            } else if (res.skipped.length > 0) {
+              showNotice(`Control skipped (${res.skipped.join(', ')})`)
+            } else if (res.reason) {
+              showNotice(res.reason)
             }
           })
-          .catch(() => {})
+          .catch((err: unknown) => {
+            showNotice(err instanceof Error ? err.message : 'Failed to apply engine control')
+          })
       } else {
         void window.elixir
           .setEngineControls(activeEngineKey, nextValues)

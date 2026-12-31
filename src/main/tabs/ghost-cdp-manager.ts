@@ -3,6 +3,10 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  buildScrapeAiStudioLiveControlsScript,
+  type ScrapedAiStudioLiveControls
+} from '@core/dom-scripts'
+import {
   chooseBestCdpTarget,
   detectAuthRedirectUrl,
   GhostStateRegistry,
@@ -10,6 +14,7 @@ import {
   sanitizeProfileId,
   serializeElectronCookiesForCdp,
   type CdpCookieParam,
+  type GhostLiveControlsSnapshot,
   type GhostTargetStatus
 } from '@core/ghost-cdp'
 import {
@@ -112,6 +117,19 @@ export class GhostCdpManager {
   getNetworkSnapshot(accountId: string): ObservedAiStudioSnapshot | null {
     const observer = this.observers.get(accountId)
     return observer ? observer.getSnapshot() : null
+  }
+
+  /** Merges refreshed live control metadata (model, thinking level/options, temperature presence) into status. */
+  patchLiveControls(accountId: string, snapshot: Partial<GhostLiveControlsSnapshot>): void {
+    const current = this.registry.get(accountId)
+    if (!current) return
+    const merged: GhostLiveControlsSnapshot = {
+      ...(current.liveControls ?? {}),
+      ...snapshot,
+      updatedAt: new Date().toISOString()
+    }
+    this.registry.patch(accountId, { liveControls: merged })
+    this.emit()
   }
 
   private emit(): void {
@@ -585,10 +603,24 @@ export class GhostCdpManager {
       await applyTextOnlyAnimationKiller(target.webSocketDebuggerUrl)
 
       const needsLogin = detectAuthRedirectUrl(finalUrl, input.targetUrl)
+      let liveControls: GhostLiveControlsSnapshot | undefined
       if (needsLogin) {
         this.stopNetworkObserver(input.accountId)
       } else {
         this.startNetworkObserverIfSupported(input.accountId, input.adapterId, target.webSocketDebuggerUrl)
+        if (input.adapterId.toLowerCase() === 'ai-studio') {
+          const scraped = await evalInCdpTarget<ScrapedAiStudioLiveControls>(
+            target.webSocketDebuggerUrl,
+            buildScrapeAiStudioLiveControlsScript({ includeModels: true }),
+            8000
+          ).catch(() => null)
+          if (scraped) {
+            liveControls = {
+              ...scraped,
+              updatedAt: new Date().toISOString()
+            }
+          }
+        }
       }
       const updated = this.registry.upsert({
         accountId: input.accountId,
@@ -600,6 +632,7 @@ export class GhostCdpManager {
         targetUrl: finalUrl,
         lastSyncedAt: new Date().toISOString(),
         syncedCookieCount: cookiesToPush.length,
+        liveControls,
         errorMessage: needsLogin
           ? 'Sign-in required. Click Chrome Login / Debug, wait until AI Studio opens, then click Resume Ghost.'
           : undefined

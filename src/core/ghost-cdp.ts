@@ -33,6 +33,16 @@ export type GhostProfileState =
   | 'needs-login'
   | 'error'
 
+export interface GhostLiveControlsSnapshot {
+  currentModelId?: string
+  currentModelLabel?: string
+  currentThinkingLevel?: string
+  thinkingLevels?: string[]
+  models?: Array<{ id: string; label: string; matchText: string }>
+  hasTemperature?: boolean
+  updatedAt?: string
+}
+
 export interface GhostTargetStatus {
   accountId: string
   adapterId: string
@@ -47,6 +57,8 @@ export interface GhostTargetStatus {
   idleStopAt?: number
   /** True while an operation/stream is active and the idle sleep timer is paused. */
   idleTimerPaused?: boolean
+  /** Live model, thinking levels, and starred models scraped from the active Ghost tab. */
+  liveControls?: GhostLiveControlsSnapshot
   errorMessage?: string
 }
 

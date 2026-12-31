@@ -334,6 +334,26 @@ export default function UnifiedChatPane({
     activeEngine?.kind === 'api' && activeEngine.providerId
       ? providers.find((p) => p.id === activeEngine.providerId) ?? null
       : null
+  const liveGhostControls = activeGhostStatus?.liveControls
+  const effectiveModels =
+    liveGhostControls?.models && liveGhostControls.models.length > 0
+      ? liveGhostControls.models.map((m) => ({ ...m, badge: undefined as string | undefined }))
+      : adapterControls?.models
+  const effectiveThinkingLevels =
+    liveGhostControls?.thinkingLevels && liveGhostControls.thinkingLevels.length > 0
+      ? liveGhostControls.thinkingLevels
+      : adapterControls?.thinkingLevels
+  const effectiveSupportsTemperature =
+    typeof liveGhostControls?.hasTemperature === 'boolean'
+      ? liveGhostControls.hasTemperature
+      : Boolean(adapterControls?.supportsTemperature)
+  const activeModelDisplayLabel =
+    effectiveModels?.find((m) => m.id === controlValues.model)?.label ||
+    controlValues.model ||
+    liveGhostControls?.currentModelLabel ||
+    (isApiTarget
+      ? activeApiProviderObj?.model || 'Auto Model'
+      : effectiveModels?.[0]?.label || 'Default Model')
   const activeRunning = busy || watching
   const selectedItems = Array.from(selectedRanges.entries())
 
@@ -902,10 +922,7 @@ export default function UnifiedChatPane({
                   >
                     <Cpu className="h-3 w-3 text-forge-accent" />
                     <span className="max-w-[140px] truncate font-medium">
-                      {controlValues.model ||
-                        (isApiTarget
-                          ? activeApiProviderObj?.model || 'Auto Model'
-                          : adapterControls?.models?.[0]?.label || 'Default Model')}
+                      {activeModelDisplayLabel}
                     </span>
                     <ChevronDown className="h-2.5 w-2.5 text-forge-muted" />
                   </button>
@@ -915,8 +932,8 @@ export default function UnifiedChatPane({
                         Model
                       </div>
                       <div className="max-h-48 overflow-y-auto p-1">
-                        {adapterControls?.models?.map((m) => {
-                          const active = (controlValues.model || adapterControls.models?.[0]?.id) === m.id
+                        {effectiveModels?.map((m) => {
+                          const active = (controlValues.model || effectiveModels?.[0]?.id) === m.id
                           return (
                             <button
                               key={m.id}
@@ -1023,8 +1040,8 @@ export default function UnifiedChatPane({
 
               {/* Effort / Thinking Level Selector (e.g. Claude / AI Studio) */}
               {adapterControls?.thinkingMode === 'levels' &&
-                adapterControls.thinkingLevels &&
-                adapterControls.thinkingLevels.length > 0 && (
+                effectiveThinkingLevels &&
+                effectiveThinkingLevels.length > 0 && (
                   <div className="relative">
                     <button
                       type="button"
@@ -1038,17 +1055,16 @@ export default function UnifiedChatPane({
                       <span>
                         {adapterControls.thinkingLabel || 'Thinking'}:{' '}
                         <strong>
-                          {controlValues.thinkingLevel || adapterControls.thinkingLevels[0]}
+                          {controlValues.thinkingLevel || effectiveThinkingLevels[0]}
                         </strong>
                       </span>
                       <ChevronDown className="h-2.5 w-2.5 text-forge-muted" />
                     </button>
                     {controlMenuOpen === 'thinking' && (
                       <div className="absolute bottom-full left-0 z-50 mb-1.5 w-44 overflow-hidden rounded-lg border border-forge-border bg-forge-panel p-1 shadow-2xl">
-                        {adapterControls.thinkingLevels.map((lvl) => {
+                        {effectiveThinkingLevels.map((lvl) => {
                           const active =
-                            (controlValues.thinkingLevel || adapterControls.thinkingLevels?.[0]) ===
-                            lvl
+                            (controlValues.thinkingLevel || effectiveThinkingLevels[0]) === lvl
                           return (
                             <button
                               key={lvl}
@@ -1074,7 +1090,7 @@ export default function UnifiedChatPane({
                 )}
 
               {/* Temperature Control (AI Studio + API) */}
-              {(isApiTarget || adapterControls?.supportsTemperature) && (
+              {(isApiTarget || effectiveSupportsTemperature) && (
                 <div className="relative">
                   <button
                     type="button"

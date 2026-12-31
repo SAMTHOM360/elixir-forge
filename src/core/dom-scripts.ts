@@ -681,21 +681,39 @@ async function browserApplyEngineControls(cfg: {
     return roots
   }
 
+  const isVisible = (el: DomElementLike): boolean => {
+    try {
+      const rect = el.getBoundingClientRect?.()
+      if (rect && (rect.width <= 0 || rect.height <= 0)) return false
+    } catch {
+      // Ignore layout errors in minimal test mocks.
+    }
+    return true
+  }
+
   const findFirst = (selectorList: string | undefined): DomElementLike | null => {
     if (!selectorList) return null
     const roots = collectRoots()
     const parts = selectorList.split(',').map((s) => s.trim()).filter(Boolean)
+    let hiddenFallback: DomElementLike | null = null
     for (const sel of parts) {
       for (const root of roots) {
         try {
-          const el = root.querySelector ? root.querySelector(sel) : Array.from(root.querySelectorAll(sel))[0]
-          if (el) return el
+          const list = Array.from(root.querySelectorAll(sel))
+          if (list.length === 0 && root.querySelector) {
+            const single = root.querySelector(sel)
+            if (single) list.push(single)
+          }
+          for (const el of list) {
+            if (isVisible(el)) return el
+            if (!hiddenFallback) hiddenFallback = el
+          }
         } catch {
           // Ignore invalid selector fragment
         }
       }
     }
-    return null
+    return hiddenFallback
   }
 
   const findAll = (selectorList: string | undefined): DomElementLike[] => {
@@ -703,10 +721,16 @@ async function browserApplyEngineControls(cfg: {
     const roots = collectRoots()
     const parts = selectorList.split(',').map((s) => s.trim()).filter(Boolean)
     const found: DomElementLike[] = []
+    const seen = new Set<DomElementLike>()
     for (const sel of parts) {
       for (const root of roots) {
         try {
-          Array.from(root.querySelectorAll(sel)).forEach((el) => found.push(el))
+          Array.from(root.querySelectorAll(sel)).forEach((el) => {
+            if (!seen.has(el)) {
+              seen.add(el)
+              found.push(el)
+            }
+          })
         } catch {
           // Ignore invalid selector fragment
         }
@@ -719,9 +743,11 @@ async function browserApplyEngineControls(cfg: {
     const needle = targetText.trim().toLowerCase()
     if (!needle) return null
     const items = findAll(selectorList)
+    const ordered = [...items.filter(isVisible), ...items.filter((el) => !isVisible(el))]
     let partial: DomElementLike | null = null
-    for (const item of items) {
-      const text = (item.textContent || '').trim().toLowerCase()
+    for (const item of ordered) {
+      const rawText = (item as unknown as { innerText?: string }).innerText || item.textContent || ''
+      const text = rawText.trim().toLowerCase()
       if (!text) continue
       if (text === needle) return item
       if (!partial && text.includes(needle)) partial = item
@@ -729,7 +755,67 @@ async function browserApplyEngineControls(cfg: {
     return partial
   }
 
+  const triggerClick = (el: DomElementLike): void => {
+    try {
+      ;(el as unknown as { scrollIntoView?: (opts?: unknown) => void }).scrollIntoView?.({ block: 'nearest' })
+    } catch {
+      // Ignore.
+    }
+    try {
+      el.focus?.()
+    } catch {
+      // Ignore.
+    }
+    const gRec = g as unknown as Record<string, unknown>
+    const dispatchPtr = (CtorName: string, evType: string) => {
+      const Ctor = gRec[CtorName] as
+        | (new (type: string, init?: Record<string, unknown>) => Event)
+        | undefined
+      if (typeof Ctor === 'function') {
+        el.dispatchEvent?.(
+          new Ctor(evType, { bubbles: true, cancelable: true, composed: true })
+        )
+      }
+    }
+    dispatchPtr('PointerEvent', 'pointerdown')
+    dispatchPtr('MouseEvent', 'mousedown')
+    dispatchPtr('PointerEvent', 'pointerup')
+    dispatchPtr('MouseEvent', 'mouseup')
+    if (typeof el.click === 'function') {
+      el.click()
+    } else {
+      dispatchPtr('MouseEvent', 'click')
+    }
+  }
+
+  const openAndPickOption = async (
+    trigger: DomElementLike,
+    optionSelector: string | undefined,
+    targetText: string
+  ): Promise<DomElementLike | null> => {
+    triggerClick(trigger)
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await new Promise((r) => setTimeout(r, 100))
+      const opt = pickOptionByText(optionSelector, targetText)
+      if (opt) return opt
+      if (attempt === 1) {
+        const KeyEventCtor = (g as unknown as Record<string, unknown>).KeyboardEvent as
+          | (new (type: string, init?: Record<string, unknown>) => Event)
+          | undefined
+        if (typeof KeyEventCtor === 'function') {
+          trigger.dispatchEvent?.(new KeyEventCtor('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+        }
+      }
+    }
+    return null
+  }
+
   const setNativeValue = (el: DomElementLike, val: string): void => {
+    try {
+      el.focus?.()
+    } catch {
+      // Ignore.
+    }
     const tag = (el.tagName || '').toUpperCase()
     const proto = tag === 'TEXTAREA' ? g.HTMLTextAreaElement.prototype : g.HTMLInputElement.prototype
     const desc = Object.getOwnPropertyDescriptor(proto, 'value')
@@ -737,6 +823,7 @@ async function browserApplyEngineControls(cfg: {
     else el.value = val
     el.dispatchEvent(new Event('input', { bubbles: true }))
     el.dispatchEvent(new Event('change', { bubbles: true }))
+    el.dispatchEvent(new Event('blur', { bubbles: true }))
   }
 
   const sels = cfg.controls.selectors || {}
@@ -749,13 +836,11 @@ async function browserApplyEngineControls(cfg: {
     const matchText = preset?.matchText || preset?.label || values.model
     const trigger = findFirst(sels.modelTrigger)
     if (trigger) {
-      trigger.click?.()
-      await new Promise((r) => setTimeout(r, 200))
-      const opt = pickOptionByText(sels.modelOption, matchText)
+      const opt = await openAndPickOption(trigger, sels.modelOption, matchText)
       if (opt) {
-        opt.click?.()
+        triggerClick(opt)
         applied.push(`model:${matchText}`)
-        await new Promise((r) => setTimeout(r, 120))
+        await new Promise((r) => setTimeout(r, 320))
       } else {
         skipped.push(`model-option-not-found:${matchText}`)
       }
@@ -772,7 +857,7 @@ async function browserApplyEngineControls(cfg: {
       const isActive =
         pressed === 'true' || state === 'on' || state === 'checked' || state === 'active'
       if (isActive !== values.thinkingEnabled) {
-        toggleEl.click?.()
+        triggerClick(toggleEl)
         applied.push(`thinking:${values.thinkingEnabled ? 'on' : 'off'}`)
       }
     } else {
@@ -781,11 +866,9 @@ async function browserApplyEngineControls(cfg: {
   } else if (cfg.controls.thinkingMode === 'levels' && values.thinkingLevel) {
     const trigger = findFirst(sels.thinkingTrigger)
     if (trigger) {
-      trigger.click?.()
-      await new Promise((r) => setTimeout(r, 200))
-      const opt = pickOptionByText(sels.thinkingOption, values.thinkingLevel)
+      const opt = await openAndPickOption(trigger, sels.thinkingOption, values.thinkingLevel)
       if (opt) {
-        opt.click?.()
+        triggerClick(opt)
         applied.push(`thinkingLevel:${values.thinkingLevel}`)
         await new Promise((r) => setTimeout(r, 120))
       } else {
@@ -862,4 +945,196 @@ export function buildApplyEngineControlsScript(
   values: EngineControlValues
 ): string {
   return `(${browserApplyEngineControls.toString()})(${JSON.stringify({ controls, values })})`
+}
+
+export interface ScrapedAiStudioLiveControls {
+  currentModelId?: string
+  currentModelLabel?: string
+  currentThinkingLevel?: string
+  thinkingLevels?: string[]
+  models?: Array<{ id: string; label: string; matchText: string }>
+  hasTemperature?: boolean
+}
+
+async function browserScrapeAiStudioLiveControls(cfg: {
+  includeModels: boolean
+  modelTrigger: string
+  thinkingTrigger: string
+  thinkingOption: string
+  temperatureInput: string
+}): Promise<ScrapedAiStudioLiveControls> {
+  const g = globalThis as unknown as BrowserGlobalLike
+  const doc = g.document
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  const queryFirst = (selectorList: string): DomElementLike | null => {
+    const parts = selectorList.split(',').map((s) => s.trim()).filter(Boolean)
+    for (const sel of parts) {
+      try {
+        const list = Array.from(doc.querySelectorAll(sel))
+        if (list.length > 0) return list[0]
+      } catch {
+        // Ignore invalid selector fragment.
+      }
+    }
+    return null
+  }
+
+  const closeOverlays = () => {
+    try {
+      const closeBtn = Array.from(doc.querySelectorAll('.cdk-overlay-pane button')).find((b) => {
+        const aria = (b.getAttribute?.('aria-label') || '').toLowerCase()
+        const txt = (b.textContent || '').trim().toLowerCase()
+        return aria.includes('close panel') || txt === 'close'
+      })
+      if (closeBtn) closeBtn.click?.()
+    } catch {
+      // Ignore.
+    }
+    try {
+      const KeyEventCtor = (g as unknown as Record<string, unknown>).KeyboardEvent as
+        | (new (type: string, init?: Record<string, unknown>) => Event)
+        | undefined
+      if (typeof KeyEventCtor === 'function') {
+        ;(doc as unknown as { dispatchEvent?: (e: Event) => boolean }).dispatchEvent?.(
+          new KeyEventCtor('keydown', { key: 'Escape', bubbles: true })
+        )
+      }
+    } catch {
+      // Ignore.
+    }
+  }
+
+  const parseModelCardLines = (raw: string): { id: string; label: string } | null => {
+    const ignore = new Set([
+      'spark',
+      'info',
+      'new',
+      'paid',
+      'free',
+      'preview',
+      'deprecated',
+      'experimental',
+      'chevron_right',
+      'star',
+      'content_copy',
+      'close'
+    ])
+    const lines = raw
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !ignore.has(l.toLowerCase()))
+    const idLine = lines.find((l) => /^[a-z][a-z0-9]*(?:[-._][a-z0-9]+)+$/i.test(l) && l.includes('-'))
+    if (!idLine) return null
+    const labelLine = lines.find((l) => l !== idLine && !l.endsWith('.') && l.length <= 60) || idLine
+    return { id: idLine, label: labelLine }
+  }
+
+  const out: ScrapedAiStudioLiveControls = {}
+
+  // 1) Read current active model from ms-model-selector
+  const modelCard = queryFirst('ms-model-selector')
+  if (modelCard && typeof modelCard.textContent === 'string') {
+    const parsed = parseModelCardLines((modelCard as unknown as { innerText?: string }).innerText || modelCard.textContent)
+    if (parsed) {
+      out.currentModelId = parsed.id
+      out.currentModelLabel = parsed.label
+    }
+  }
+
+  // 2) Read current active thinking level & temperature presence
+  const thinkDisplay = queryFirst('ms-thinking-level, mat-select[aria-label*="Thinking" i]')
+  if (thinkDisplay) {
+    const rawThink = ((thinkDisplay as unknown as { innerText?: string }).innerText || thinkDisplay.textContent || '').trim()
+    if (rawThink) out.currentThinkingLevel = rawThink.split('\n')[0].trim().slice(0, 40)
+  }
+  out.hasTemperature = Boolean(queryFirst(cfg.temperatureInput))
+
+  // 3) Open thinking dropdown & capture available levels for the active model
+  const thinkBtn = queryFirst(cfg.thinkingTrigger)
+  if (thinkBtn) {
+    thinkBtn.click?.()
+    for (let i = 0; i < 6; i += 1) {
+      await sleep(80)
+      const opts = Array.from(doc.querySelectorAll(cfg.thinkingOption))
+        .map((el) => ((el as unknown as { innerText?: string }).innerText || el.textContent || '').trim())
+        .filter(Boolean)
+      if (opts.length > 0) {
+        out.thinkingLevels = Array.from(new Set(opts))
+        break
+      }
+    }
+    try {
+      ;(doc.body as unknown as { click?: () => void })?.click?.()
+    } catch {
+      // Ignore.
+    }
+    closeOverlays()
+    await sleep(120)
+  }
+
+  // 4) Optionally open model selector panel & scrape Starred models
+  if (cfg.includeModels) {
+    const modelBtn = queryFirst(cfg.modelTrigger)
+    if (modelBtn) {
+      modelBtn.click?.()
+      let panelReady = false
+      for (let i = 0; i < 8; i += 1) {
+        await sleep(80)
+        if (doc.querySelectorAll('.cdk-overlay-pane button').length > 0) {
+          panelReady = true
+          break
+        }
+      }
+      if (panelReady) {
+        const starredTab = Array.from(doc.querySelectorAll('.cdk-overlay-pane button')).find(
+          (b) => ((b as unknown as { innerText?: string }).innerText || b.textContent || '').trim().toLowerCase() === 'starred'
+        )
+        if (starredTab) {
+          starredTab.click?.()
+          await sleep(180)
+        }
+        const buttons = Array.from(doc.querySelectorAll('.cdk-overlay-pane button'))
+        const collected: Array<{ id: string; label: string; matchText: string }> = []
+        const seen = new Set<string>()
+        for (const btn of buttons) {
+          const raw = (btn as unknown as { innerText?: string }).innerText || btn.textContent || ''
+          if (!raw || raw.length < 10) continue
+          const parsed = parseModelCardLines(raw)
+          if (!parsed || seen.has(parsed.id)) continue
+          seen.add(parsed.id)
+          collected.push({ id: parsed.id, label: parsed.label, matchText: parsed.id })
+        }
+        if (collected.length > 0) {
+          out.models = collected
+        }
+      }
+      closeOverlays()
+      await sleep(80)
+    }
+  }
+
+  return out
+}
+
+export function buildScrapeAiStudioLiveControlsScript(options?: {
+  controls?: SiteAdapterControls
+  includeModels?: boolean
+}): string {
+  const sels = options?.controls?.selectors || {}
+  return `(${browserScrapeAiStudioLiveControls.toString()})(${JSON.stringify({
+    includeModels: options?.includeModels !== false,
+    modelTrigger:
+      sels.modelTrigger ||
+      "ms-model-selector button, ms-model-selector [role='button'], ms-model-selector .model-selector-card, button[aria-label*='Model' i]",
+    thinkingTrigger:
+      sels.thinkingTrigger ||
+      "ms-thinking-level mat-select, ms-thinking-level button, ms-thinking-budget mat-select, mat-select[aria-label*='Thinking' i], button[aria-label*='Thinking' i]",
+    thinkingOption:
+      sels.thinkingOption ||
+      ".cdk-overlay-pane mat-option, .cdk-overlay-pane [role='option'], [role='option'], mat-option, [role='menuitem']",
+    temperatureInput:
+      sels.temperatureInput ||
+      "ms-slider input[type='number'], input[aria-label*='Temperature' i], input[type='number'][max='2']"
+  })})`
 }

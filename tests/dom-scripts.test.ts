@@ -252,7 +252,7 @@ describe('dom-scripts builders', () => {
     const claude = loaded.adapters.find((a) => a.id === 'claude')
     const chatgpt = loaded.adapters.find((a) => a.id === 'chatgpt')
     assert.equal(aiStudio?.controls?.thinkingMode, 'levels')
-    assert.equal(aiStudio?.controls?.supportsTemperature, true)
+    assert.equal(aiStudio?.controls?.supportsTemperature, false)
     assert.equal(claude?.controls?.thinkingLabel, 'Effort')
     assert.equal(chatgpt?.controls?.thinkingMode, 'toggle')
 
@@ -268,7 +268,7 @@ describe('dom-scripts builders', () => {
       })
     )
 
-    const controls = aiStudio!.controls!
+    const controls = { ...aiStudio!.controls!, supportsTemperature: true }
     const readJs = buildReadEngineControlsScript(controls)
     const applyJs = buildApplyEngineControlsScript(controls, {
       thinkingLevel: 'High',
