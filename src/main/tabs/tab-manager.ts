@@ -269,6 +269,8 @@ export class TabManager {
       }
     })
     view.setBackgroundColor(this.backgroundColor)
+    view.setVisible(false)
+    view.setBounds({ x: 0, y: 0, width: 1024, height: 768 })
 
     const wc = view.webContents
 

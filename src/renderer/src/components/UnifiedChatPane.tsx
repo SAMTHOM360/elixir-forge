@@ -1038,6 +1038,28 @@ export default function UnifiedChatPane({
                 </button>
               )}
 
+              {/* Search Toggle (e.g. DeepSeek Smart Search) */}
+              {adapterControls?.supportsSearchToggle && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateControls({ searchEnabled: !controlValues.searchEnabled }, true)
+                  }
+                  className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] transition ${
+                    controlValues.searchEnabled
+                      ? 'border-forge-accent/55 bg-forge-accent-soft text-forge-text'
+                      : 'border-forge-border bg-forge-elevated text-forge-muted hover:text-forge-text'
+                  }`}
+                  title={`Toggle ${adapterControls.searchLabel || 'Smart Search'}`}
+                >
+                  <Globe className="h-3 w-3 text-forge-info" />
+                  <span>
+                    {adapterControls.searchLabel || 'Smart Search'}:{' '}
+                    {controlValues.searchEnabled ? 'On' : 'Off'}
+                  </span>
+                </button>
+              )}
+
               {/* Effort / Thinking Level Selector (e.g. Claude / AI Studio) */}
               {adapterControls?.thinkingMode === 'levels' &&
                 effectiveThinkingLevels &&

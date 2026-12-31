@@ -10,7 +10,7 @@
   "cleanUserAgent": true,
   "selectors": {
     "input": "textarea#chat-input, textarea[placeholder*='DeepSeek' i], textarea[placeholder], div[contenteditable='true'], textarea",
-    "sendButton": "div[role='button'][aria-disabled]:has(svg), button[aria-label*='Send' i], button[type='submit']",
+    "sendButton": "div[role='button'].ds-button--primary.ds-button--filled.ds-button--circle, div[role='button'].ds-button--primary.ds-button--circle, div[role='button'][aria-disabled]:has(svg), button[aria-label*='Send' i], button[type='submit']",
     "responseContainer": ".ds-markdown, [data-role='assistant'], .markdown-body, main",
     "stopButton": "button[aria-label*='Stop' i], div[role='button'][aria-label*='Stop' i]"
   },
@@ -21,5 +21,13 @@
     "try again later",
     "quota"
   ],
+  "controls": {
+    "thinkingMode": "toggle",
+    "thinkingLabel": "Deep thinking",
+    "supportsSearchToggle": true,
+    "searchLabel": "Smart Search",
+    "supportsTemperature": false,
+    "supportsSystemPrompt": false
+  },
   "notes": "Starter adapter for DeepSeek web chat. Supports isolated partitions or Chrome CDP attach."
 }

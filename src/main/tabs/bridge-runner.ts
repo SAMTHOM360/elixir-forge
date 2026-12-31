@@ -453,7 +453,9 @@ export class BridgeRunner {
 
     const pageText = extracted?.pageText ?? ''
     const responseDigest = createHash('sha256').update(pageText).digest('hex').slice(0, 12)
-    const limitWarning = detectRateLimitSignal(pageText, adapter)
+    const isOwnProtocolEcho =
+      pageText.includes('# ElixirForge Tool Protocol') && pageText.length > 200
+    const limitWarning = isOwnProtocolEcho ? null : detectRateLimitSignal(pageText, adapter)
     const isGenerating = Boolean(extracted?.isGenerating)
 
     if (options?.statusOnly) {

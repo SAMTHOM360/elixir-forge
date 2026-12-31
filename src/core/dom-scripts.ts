@@ -28,10 +28,12 @@ interface BrowserGlobalLike {
   location?: { href?: string }
   document: {
     body: DomElementLike | null
+    documentElement?: DomElementLike | null
     querySelectorAll: (sel: string) => ArrayLike<DomElementLike>
     createRange: () => { selectNodeContents: (el: DomElementLike) => void }
     execCommand: (cmd: string, showUi: boolean, value: string) => boolean
   }
+  getComputedStyle?: (el: DomElementLike) => { display?: string; visibility?: string }
   getSelection: () => { removeAllRanges: () => void; addRange: (r: unknown) => void } | null
   HTMLTextAreaElement: new () => DomElementLike
   HTMLInputElement: new () => DomElementLike
@@ -199,10 +201,25 @@ function browserExtractResponse(cfg: {
   const g = globalThis as unknown as BrowserGlobalLike
   const doc = g.document
 
+  const hasLayoutViewport = (() => {
+    try {
+      const rootRect = doc.documentElement?.getBoundingClientRect?.()
+      return Boolean(rootRect && rootRect.width > 0 && rootRect.height > 0)
+    } catch {
+      return true
+    }
+  })()
+
   const isVisible = (el: DomElementLike | null): boolean => {
     if (!el) return false
-    const r = el.getBoundingClientRect()
-    return r.width > 0 && r.height > 0
+    if (el.getAttribute?.('aria-hidden') === 'true') return false
+    const style = g.getComputedStyle?.(el)
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return false
+    if (hasLayoutViewport) {
+      const r = el.getBoundingClientRect()
+      return r.width > 0 && r.height > 0
+    }
+    return true
   }
 
   const findVisible = (selectorList: string): DomElementLike | null => {
@@ -240,7 +257,7 @@ function browserExtractResponse(cfg: {
   const isGenerating = Boolean(stopEl && isVisible(stopEl))
 
   const container = findLastByPriority(cfg.responseSelector) || doc.body
-  const pageText = container?.innerText ?? ''
+  const pageText = (container?.innerText || container?.textContent || '').trim()
 
   const reconstructed: string[] = []
   const preNodes = container ? Array.from(container.querySelectorAll('pre')) : []
@@ -564,6 +581,7 @@ export function buildAttachFileScript(
 export interface EngineControlValues {
   model?: string
   thinkingEnabled?: boolean
+  searchEnabled?: boolean
   thinkingLevel?: string
   temperature?: number
   systemPrompt?: string
@@ -622,18 +640,87 @@ function browserReadEngineControls(cfg: {
     out.model = modelEl.textContent.trim().slice(0, 80)
   }
 
+  const findThinkingToggle = (): DomElementLike | null => {
+    const direct = findFirst(sels.thinkingToggle)
+    if (direct) {
+      const r = direct.getBoundingClientRect?.()
+      if (!r || (r.width > 0 && r.height > 0)) return direct
+    }
+    const label = (cfg.controls.thinkingLabel || 'Think').trim().toLowerCase()
+    const targets = new Set([label, 'think', 'thinking', 'reason'])
+    let fallback: DomElementLike | null = null
+    for (const root of collectRoots()) {
+      const buttons = Array.from(
+        root.querySelectorAll('button, [role="button"], div.ds-toggle-button, [aria-pressed]')
+      )
+      for (const btn of buttons) {
+        if (btn.getAttribute?.('aria-hidden') === 'true') continue
+        const r = btn.getBoundingClientRect?.()
+        if (r && (r.width <= 0 || r.height <= 0)) continue
+        const txt = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+        if (!targets.has(txt)) continue
+        if (btn.getAttribute?.('aria-pressed') !== null && btn.getAttribute?.('aria-pressed') !== undefined) {
+          return btn
+        }
+        if (!fallback) fallback = btn
+      }
+    }
+    return fallback
+  }
+
+  const isToggleActive = (el: DomElementLike): boolean => {
+    const ariaLabel = (el.getAttribute?.('aria-label') || '').trim().toLowerCase()
+    if (/^remove\s+(think|thinking|reason)\b/.test(ariaLabel)) return true
+    const pressed = el.getAttribute?.('aria-pressed')
+    const checked = el.getAttribute?.('aria-checked')
+    const state = el.getAttribute?.('data-state')
+    const selected = el.getAttribute?.('data-selected')
+    if (pressed === 'true' || checked === 'true' || selected === 'true') return true
+    if (state === 'on' || state === 'checked' || state === 'active') return true
+    if (pressed === 'false' || checked === 'false' || state === 'off') return false
+    const cls = typeof el.className === 'string' ? el.className : ''
+    return /\b(text-blue-|bg-blue-|text-brand|is-active|selected|ds-toggle-button--selected)\b/i.test(cls)
+  }
+
+  const findSearchToggle = (): DomElementLike | null => {
+    const direct = findFirst(sels.searchToggle)
+    if (direct) {
+      const r = direct.getBoundingClientRect?.()
+      if (!r || (r.width > 0 && r.height > 0)) return direct
+    }
+    const label = (cfg.controls.searchLabel || 'Smart Search').trim().toLowerCase()
+    const targets = new Set([label, 'smart search', 'web search', 'search'])
+    for (const root of collectRoots()) {
+      const buttons = Array.from(
+        root.querySelectorAll('button, [role="button"], div.ds-toggle-button, [aria-pressed]')
+      )
+      for (const btn of buttons) {
+        if (btn.getAttribute?.('aria-hidden') === 'true') continue
+        const r = btn.getBoundingClientRect?.()
+        if (r && (r.width <= 0 || r.height <= 0)) continue
+        const txt = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+        if (targets.has(txt)) return btn
+      }
+    }
+    return null
+  }
+
   if (cfg.controls.thinkingMode === 'toggle') {
-    const toggleEl = findFirst(sels.thinkingToggle)
+    const toggleEl = findThinkingToggle()
     if (toggleEl) {
-      const pressed = toggleEl.getAttribute?.('aria-pressed')
-      const state = toggleEl.getAttribute?.('data-state')
-      out.thinkingEnabled =
-        pressed === 'true' || state === 'on' || state === 'checked' || state === 'active'
+      out.thinkingEnabled = isToggleActive(toggleEl)
     }
   } else if (cfg.controls.thinkingMode === 'levels') {
     const levelEl = findFirst(sels.thinkingTrigger)
     if (levelEl && levelEl.textContent) {
       out.thinkingLevel = levelEl.textContent.trim().slice(0, 40)
+    }
+  }
+
+  if (cfg.controls.supportsSearchToggle) {
+    const searchEl = findSearchToggle()
+    if (searchEl) {
+      out.searchEnabled = isToggleActive(searchEl)
     }
   }
 
@@ -849,16 +936,120 @@ async function browserApplyEngineControls(cfg: {
     }
   }
 
+  const findThinkingToggle = (): DomElementLike | null => {
+    const direct = findFirst(sels.thinkingToggle)
+    if (direct) {
+      const r = direct.getBoundingClientRect?.()
+      if (!r || (r.width > 0 && r.height > 0)) return direct
+    }
+    const label = (cfg.controls.thinkingLabel || 'Think').trim().toLowerCase()
+    const targets = new Set([label, 'think', 'thinking', 'reason'])
+    let fallback: DomElementLike | null = null
+    for (const root of collectRoots()) {
+      const buttons = Array.from(
+        root.querySelectorAll('button, [role="button"], div.ds-toggle-button, [aria-pressed]')
+      )
+      for (const btn of buttons) {
+        if (btn.getAttribute?.('aria-hidden') === 'true') continue
+        const r = btn.getBoundingClientRect?.()
+        if (r && (r.width <= 0 || r.height <= 0)) continue
+        const txt = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+        if (!targets.has(txt)) continue
+        if (btn.getAttribute?.('aria-pressed') !== null && btn.getAttribute?.('aria-pressed') !== undefined) {
+          return btn
+        }
+        if (!fallback) fallback = btn
+      }
+    }
+    return fallback
+  }
+
+  const isToggleActive = (el: DomElementLike): boolean => {
+    const ariaLabel = (el.getAttribute?.('aria-label') || '').trim().toLowerCase()
+    if (/^remove\s+(think|thinking|reason)\b/.test(ariaLabel)) return true
+    const pressed = el.getAttribute?.('aria-pressed')
+    const checked = el.getAttribute?.('aria-checked')
+    const state = el.getAttribute?.('data-state')
+    const selected = el.getAttribute?.('data-selected')
+    if (pressed === 'true' || checked === 'true' || selected === 'true') return true
+    if (state === 'on' || state === 'checked' || state === 'active') return true
+    if (pressed === 'false' || checked === 'false' || state === 'off') return false
+    const cls = typeof el.className === 'string' ? el.className : ''
+    return /\b(text-blue-|bg-blue-|text-brand|is-active|selected|ds-toggle-button--selected)\b/i.test(cls)
+  }
+
   if (cfg.controls.thinkingMode === 'toggle' && typeof values.thinkingEnabled === 'boolean') {
-    const toggleEl = findFirst(sels.thinkingToggle)
+    const toggleEl = findThinkingToggle()
     if (toggleEl) {
-      const pressed = toggleEl.getAttribute?.('aria-pressed')
-      const state = toggleEl.getAttribute?.('data-state')
-      const isActive =
-        pressed === 'true' || state === 'on' || state === 'checked' || state === 'active'
+      const isActive = isToggleActive(toggleEl)
       if (isActive !== values.thinkingEnabled) {
         triggerClick(toggleEl)
         applied.push(`thinking:${values.thinkingEnabled ? 'on' : 'off'}`)
+      }
+    } else if (sels.thinkingMenuTrigger) {
+      const menuBtn = findFirst(sels.thinkingMenuTrigger)
+      if (menuBtn) {
+        triggerClick(menuBtn)
+        const label = (cfg.controls.thinkingLabel || 'Think').trim().toLowerCase()
+        const menuItemSel =
+          "[role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='option'], [role='listitem'], [data-radix-popper-content-wrapper] button, [data-radix-popper-content-wrapper] [role], [role='dialog'] button, [role='listbox'] button, button, [role='button'], div[tabindex], li"
+        const matchesThinkingItem = (raw: string): boolean => {
+          if (!raw || raw.length > 80) return false
+          if (raw === label || raw === 'think' || raw === 'thinking' || raw === 'reason') return true
+          return (
+            raw.startsWith('thinking ') ||
+            raw.startsWith('think ') ||
+            raw.startsWith('reason ') ||
+            raw.startsWith(label + ' ')
+          )
+        }
+        let foundItem: DomElementLike | null = null
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          await new Promise((r) => setTimeout(r, 120))
+          const candidates = findAll(menuItemSel).filter(isVisible)
+          // Prefer leaf-most / shortest matching interactive element (avoids clicking the whole popover container).
+          let best: DomElementLike | null = null
+          let bestLen = Infinity
+          for (const el of candidates) {
+            if (el === menuBtn) continue
+            const raw = ((el as unknown as { innerText?: string }).innerText || el.textContent || '')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .toLowerCase()
+            if (!matchesThinkingItem(raw)) continue
+            if (raw.length < bestLen) {
+              best = el
+              bestLen = raw.length
+            }
+          }
+          if (best) {
+            foundItem = best
+            break
+          }
+        }
+        if (foundItem) {
+          const isActive = isToggleActive(foundItem)
+          if (isActive !== values.thinkingEnabled) {
+            triggerClick(foundItem)
+            applied.push(`thinking:${values.thinkingEnabled ? 'on' : 'off'}:menu`)
+            await new Promise((r) => setTimeout(r, 120))
+          } else {
+            applied.push(`thinking:${values.thinkingEnabled ? 'on' : 'off'}:unchanged`)
+          }
+        } else {
+          skipped.push('thinking-menu-item-not-found')
+        }
+        // Dismiss popover cleanly if still open.
+        const KeyEventCtor = (g as unknown as Record<string, unknown>).KeyboardEvent as
+          | (new (type: string, init?: Record<string, unknown>) => Event)
+          | undefined
+        if (typeof KeyEventCtor === 'function') {
+          doc.body?.dispatchEvent?.(
+            new KeyEventCtor('keydown', { key: 'Escape', code: 'Escape', bubbles: true })
+          )
+        }
+      } else {
+        skipped.push('thinking-menu-trigger-not-found')
       }
     } else {
       skipped.push('thinking-toggle-not-found')
@@ -876,6 +1067,42 @@ async function browserApplyEngineControls(cfg: {
       }
     } else {
       skipped.push('thinking-trigger-not-found')
+    }
+  }
+
+  const findSearchToggle = (): DomElementLike | null => {
+    const direct = findFirst(sels.searchToggle)
+    if (direct) {
+      const r = direct.getBoundingClientRect?.()
+      if (!r || (r.width > 0 && r.height > 0)) return direct
+    }
+    const label = (cfg.controls.searchLabel || 'Smart Search').trim().toLowerCase()
+    const targets = new Set([label, 'smart search', 'web search', 'search'])
+    for (const root of collectRoots()) {
+      const buttons = Array.from(
+        root.querySelectorAll('button, [role="button"], div.ds-toggle-button, [aria-pressed]')
+      )
+      for (const btn of buttons) {
+        if (btn.getAttribute?.('aria-hidden') === 'true') continue
+        const r = btn.getBoundingClientRect?.()
+        if (r && (r.width <= 0 || r.height <= 0)) continue
+        const txt = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+        if (targets.has(txt)) return btn
+      }
+    }
+    return null
+  }
+
+  if (cfg.controls.supportsSearchToggle && typeof values.searchEnabled === 'boolean') {
+    const searchEl = findSearchToggle()
+    if (searchEl) {
+      const isActive = isToggleActive(searchEl)
+      if (isActive !== values.searchEnabled) {
+        triggerClick(searchEl)
+        applied.push(`search:${values.searchEnabled ? 'on' : 'off'}`)
+      }
+    } else {
+      skipped.push('search-toggle-not-found')
     }
   }
 
@@ -906,15 +1133,19 @@ async function browserApplyEngineControls(cfg: {
   const modelAfter = findFirst(sels.modelTrigger)
   if (modelAfter && modelAfter.textContent) current.model = modelAfter.textContent.trim().slice(0, 80)
   if (cfg.controls.thinkingMode === 'toggle') {
-    const t = findFirst(sels.thinkingToggle)
+    const t = findThinkingToggle()
     if (t) {
-      const p = t.getAttribute?.('aria-pressed')
-      const s = t.getAttribute?.('data-state')
-      current.thinkingEnabled = p === 'true' || s === 'on' || s === 'checked' || s === 'active'
+      current.thinkingEnabled = isToggleActive(t)
     }
   } else if (cfg.controls.thinkingMode === 'levels') {
     const l = findFirst(sels.thinkingTrigger)
     if (l && l.textContent) current.thinkingLevel = l.textContent.trim().slice(0, 40)
+  }
+  if (cfg.controls.supportsSearchToggle) {
+    const sEl = findSearchToggle()
+    if (sEl) {
+      current.searchEnabled = isToggleActive(sEl)
+    }
   }
   if (cfg.controls.supportsTemperature) {
     const t = findFirst(sels.temperatureInput)

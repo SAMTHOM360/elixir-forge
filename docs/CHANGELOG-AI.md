@@ -12,6 +12,15 @@
 
 ---
 
+### 2026-12-31 | Gemini (via webcode) | Section(s): 01, 04, v3 Milestone 2D.2 & 2D.3 (ChatGPT & DeepSeek Live Capture + Controls)
+- **Files:** `adapters/{chatgpt,deepseek}.json`, `src/core/{adapter-loader,dom-scripts}.ts`, `src/main/tabs/{bridge-runner,tab-manager}.ts`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/shared/ipc.ts`, `docs/CHANGELOG-AI.md`
+- **Summary:**
+  - **ChatGPT (2D.2):** Initialized hidden `WebContentsView` tabs with `1024×768` bounds in `tab-manager.ts`, made `browserExtractResponse()` resilient when hidden, added `[data-markdown-text-style='assistant-message']` & `[data-chatgpt-assistant-response]` selectors for ChatGPT's 2026 `codex_webview` DOM, guarded `detectRateLimitSignal()` against matching our own `# ElixirForge Tool Protocol` text, and handled `Think` across wide `aria-pressed` buttons, `+` popover menu (`Thinking For detailed answers`), and `Remove Thinking` chips (`live verified`).
+  - **DeepSeek (2D.3):** Added exact `sendButton` (`div[role='button'].ds-button--primary.ds-button--filled.ds-button--circle`), widened `findThinkingToggle()` for `div.ds-toggle-button[aria-pressed]` (`Deep thinking`), and added `supportsSearchToggle` / `searchLabel` (`Smart Search`) across `adapter-loader.ts`, `ipc.ts`, `dom-scripts.ts`, and `UnifiedChatPane.tsx` (`live verified`).
+- **Cross-Deps Impacted:** `04-web-tab-bridge` (`SiteAdapterControls.supportsSearchToggle` / `searchLabel` / `selectors.searchToggle` / `selectors.thinkingMenuTrigger`, `EngineControlValuesDto.searchEnabled`).
+- **Verified:** Ubuntu 22 [x] (Live verified ChatGPT + DeepSeek; `typecheck` PASS, `npm test` 66/66 PASS, `build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Verify remaining adapters (`Claude`, `Qwen`, `GLM`, `Gemini Web`) or merge `exp/native-ua-google-login` -> `main` and begin Self-Hosting Milestone.
+
 ### 2026-12-30 | Gemini (via webcode) | Section(s): 04 (Ghost Chrome Tab Parking, 5m Idle Timeout & Keep-Alive Heartbeat)
 - **Files:** `src/core/ghost-cdp.ts`, `src/main/tabs/cdp-bridge.ts`, `src/main/tabs/ghost-cdp-manager.ts`, `src/main/tabs/bridge-runner.ts`, `tests/ghost-cdp.test.ts`, `docs/01-STATUS.md`, `docs/CHANGELOG-AI.md`
 - **Summary:**

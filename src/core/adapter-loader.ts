@@ -23,6 +23,8 @@ export interface AdapterControlSelectors {
   modelTrigger?: string
   modelOption?: string
   thinkingToggle?: string
+  thinkingMenuTrigger?: string
+  searchToggle?: string
   thinkingTrigger?: string
   thinkingOption?: string
   temperatureInput?: string
@@ -34,6 +36,8 @@ export interface SiteAdapterControls {
   thinkingMode: AdapterThinkingMode
   thinkingLabel?: string
   thinkingLevels?: string[]
+  supportsSearchToggle?: boolean
+  searchLabel?: string
   supportsTemperature?: boolean
   temperatureMin?: number
   temperatureMax?: number
@@ -159,6 +163,8 @@ function validateAdapterControls(raw: unknown): SiteAdapterControls {
       ...(strOpt('modelTrigger') ? { modelTrigger: strOpt('modelTrigger') } : {}),
       ...(strOpt('modelOption') ? { modelOption: strOpt('modelOption') } : {}),
       ...(strOpt('thinkingToggle') ? { thinkingToggle: strOpt('thinkingToggle') } : {}),
+      ...(strOpt('thinkingMenuTrigger') ? { thinkingMenuTrigger: strOpt('thinkingMenuTrigger') } : {}),
+      ...(strOpt('searchToggle') ? { searchToggle: strOpt('searchToggle') } : {}),
       ...(strOpt('thinkingTrigger') ? { thinkingTrigger: strOpt('thinkingTrigger') } : {}),
       ...(strOpt('thinkingOption') ? { thinkingOption: strOpt('thinkingOption') } : {}),
       ...(strOpt('temperatureInput') ? { temperatureInput: strOpt('temperatureInput') } : {}),
@@ -171,6 +177,12 @@ function validateAdapterControls(raw: unknown): SiteAdapterControls {
     thinkingMode,
     ...(typeof c.thinkingLabel === 'string' && c.thinkingLabel.trim()
       ? { thinkingLabel: c.thinkingLabel.trim() }
+      : {}),
+    ...(typeof c.supportsSearchToggle === 'boolean'
+      ? { supportsSearchToggle: c.supportsSearchToggle }
+      : {}),
+    ...(typeof c.searchLabel === 'string' && c.searchLabel.trim()
+      ? { searchLabel: c.searchLabel.trim() }
       : {}),
     ...(thinkingLevels ? { thinkingLevels } : {}),
     ...(typeof c.supportsTemperature === 'boolean'

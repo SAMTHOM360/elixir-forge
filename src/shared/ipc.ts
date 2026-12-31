@@ -186,6 +186,8 @@ export interface AdapterControlSelectorsDto {
   modelTrigger?: string
   modelOption?: string
   thinkingToggle?: string
+  thinkingMenuTrigger?: string
+  searchToggle?: string
   thinkingTrigger?: string
   thinkingOption?: string
   temperatureInput?: string
@@ -197,6 +199,8 @@ export interface SiteAdapterControlsDto {
   thinkingMode: AdapterThinkingModeDto
   thinkingLabel?: string
   thinkingLevels?: string[]
+  supportsSearchToggle?: boolean
+  searchLabel?: string
   supportsTemperature?: boolean
   temperatureMin?: number
   temperatureMax?: number
@@ -209,6 +213,7 @@ export interface SiteAdapterControlsDto {
 export interface EngineControlValuesDto {
   model?: string
   thinkingEnabled?: boolean
+  searchEnabled?: boolean
   thinkingLevel?: string
   temperature?: number
   systemPrompt?: string
