@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
+  AccountProfileDto,
   BridgeCaptureResultDto,
   BridgeTarget,
   BrowserTabDto,
   CommandAssessmentDto,
   CreateCustomAdapterInputDto,
   GhostTargetStatusDto,
-  SiteAdapterDto
+  SiteAdapterDto,
+  UpdateTabInputDto
 } from '@shared/ipc'
 
 export interface PendingAiApprovalPayload {
@@ -50,6 +52,7 @@ export function useBridgeTabs({
 }: UseBridgeTabsOptions) {
   const [adapters, setAdapters] = useState<SiteAdapterDto[]>([])
   const [tabs, setTabs] = useState<BrowserTabDto[]>([])
+  const [profiles, setProfiles] = useState<AccountProfileDto[]>([])
   const [activeTabId, setActiveTabId] = useState<string | null>(null)
   const [newTabModalOpen, setNewTabModalOpen] = useState<boolean>(false)
   const [tabModalBusy, setTabModalBusy] = useState<boolean>(false)
@@ -88,6 +91,7 @@ export function useBridgeTabs({
         if (!mounted) return
         setAdapters(adRes.adapters)
         setTabs(tabSnap.tabs)
+        setProfiles(tabSnap.profiles ?? [])
         setActiveTabId(tabSnap.activeTabId)
         setGhostStatuses(ghostList)
       })
@@ -95,6 +99,7 @@ export function useBridgeTabs({
 
     const unsub = window.elixir.onTabsStateChanged((snap) => {
       setTabs(snap.tabs)
+      if (snap.profiles) setProfiles(snap.profiles)
       setActiveTabId(snap.activeTabId)
     })
     const unsubGhost = window.elixir.onGhostStateChanged((list) => {
@@ -134,6 +139,13 @@ export function useBridgeTabs({
   const handleCloseTab = useCallback(async (tabId: string) => {
     const snap = await window.elixir.closeTab(tabId)
     setTabs(snap.tabs)
+    setActiveTabId(snap.activeTabId)
+  }, [])
+
+  const handleDismissSessionWarning = useCallback(async (tabId: string) => {
+    const snap = await window.elixir.dismissSessionWarning(tabId)
+    setTabs(snap.tabs)
+    if (snap.profiles) setProfiles(snap.profiles)
     setActiveTabId(snap.activeTabId)
   }, [])
 
@@ -204,15 +216,16 @@ export function useBridgeTabs({
   )
 
   const handleCreateTab = useCallback(
-    async (adapterId: string, label?: string) => {
+    async (adapterId: string, label?: string, profileId?: string) => {
       setTabModalBusy(true)
       setTabModalError(null)
       try {
         onLeaveApiChat()
         onCloseCenterOverlays()
         setCdpTarget(null)
-        const snap = await window.elixir.createTab({ adapterId, label })
+        const snap = await window.elixir.createTab({ adapterId, label, profileId })
         setTabs(snap.tabs)
+        if (snap.profiles) setProfiles(snap.profiles)
         setActiveTabId(snap.activeTabId)
         setNewTabModalOpen(false)
       } catch (err: unknown) {
@@ -224,8 +237,77 @@ export function useBridgeTabs({
     [onCloseCenterOverlays, onLeaveApiChat]
   )
 
+  const handleCreateProfile = useCallback(
+    async (label: string): Promise<AccountProfileDto | null> => {
+      try {
+        const snap = await window.elixir.createProfile(label)
+        setTabs(snap.tabs)
+        if (snap.profiles) setProfiles(snap.profiles)
+        setActiveTabId(snap.activeTabId)
+        const created = snap.profiles?.[snap.profiles.length - 1] ?? null
+        if (created) showNotice(`Created profile ${created.label}`)
+        return created
+      } catch (err: unknown) {
+        setTabModalError(err instanceof Error ? err.message : 'Failed to create profile.')
+        return null
+      }
+    },
+    [showNotice]
+  )
+
+  const handleDeleteProfile = useCallback(
+    async (profileId: string): Promise<void> => {
+      try {
+        const snap = await window.elixir.deleteProfile(profileId)
+        setTabs(snap.tabs)
+        if (snap.profiles) setProfiles(snap.profiles)
+        setActiveTabId(snap.activeTabId)
+        setTabModalError(null)
+        showNotice('Group and all its tabs/data deleted')
+      } catch (err: unknown) {
+        setTabModalError(err instanceof Error ? err.message : 'Failed to delete group.')
+      }
+    },
+    [showNotice]
+  )
+
+  const handleRenameProfile = useCallback(
+    async (profileId: string, label: string): Promise<boolean> => {
+      try {
+        const snap = await window.elixir.renameProfile(profileId, label)
+        setProfiles(snap.profiles)
+        setTabModalError(null)
+        showNotice('Group renamed')
+        return true
+      } catch (err: unknown) {
+        setTabModalError(err instanceof Error ? err.message : 'Failed to rename group.')
+        return false
+      }
+    },
+    [showNotice]
+  )
+
+  const handleUpdateTab = useCallback(
+    async (input: UpdateTabInputDto): Promise<boolean> => {
+      try {
+        if (input.profileId) stopWatching()
+        const snap = await window.elixir.updateTab(input)
+        setTabs(snap.tabs)
+        setProfiles(snap.profiles)
+        setActiveTabId(snap.activeTabId)
+        setTabModalError(null)
+        showNotice('Tab updated')
+        return true
+      } catch (err: unknown) {
+        setTabModalError(err instanceof Error ? err.message : 'Failed to update tab.')
+        return false
+      }
+    },
+    [showNotice, stopWatching]
+  )
+
   const handleCreateCustomSite = useCallback(
-    async (input: CreateCustomAdapterInputDto, label?: string) => {
+    async (input: CreateCustomAdapterInputDto, label?: string, profileId?: string) => {
       setTabModalBusy(true)
       setTabModalError(null)
       try {
@@ -234,8 +316,9 @@ export function useBridgeTabs({
         setAdapters(adRes.adapters)
         onCloseCenterOverlays()
         setCdpTarget(null)
-        const snap = await window.elixir.createTab({ adapterId: saved.id, label })
+        const snap = await window.elixir.createTab({ adapterId: saved.id, label, profileId })
         setTabs(snap.tabs)
+        if (snap.profiles) setProfiles(snap.profiles)
         setActiveTabId(snap.activeTabId)
         setNewTabModalOpen(false)
         showNotice(`Added custom adapter: ${saved.name}`)
@@ -571,6 +654,7 @@ export function useBridgeTabs({
     setCdpModalOpen,
     cdpTarget,
     setCdpTarget,
+    profiles,
     ghostStatuses,
     ghostSyncingTabId,
     handleSyncGhostTab,
@@ -589,7 +673,12 @@ export function useBridgeTabs({
     handleSelectTab,
     handleHibernateTab,
     handleCloseTab,
+    handleDismissSessionWarning,
     handleCreateTab,
+    handleCreateProfile,
+    handleDeleteProfile,
+    handleRenameProfile,
+    handleUpdateTab,
     handleCreateCustomSite,
     handleSendPrompt,
     handleCaptureAndStage,

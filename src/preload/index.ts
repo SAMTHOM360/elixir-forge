@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import {
   IPC_CHANNELS,
   type AcceptEditsResultDto,
+  type AccountProfileDto,
   type ApplyEngineControlsResultDto,
   type EngineControlValuesDto,
   type AdaptersListResultDto,
@@ -26,6 +27,7 @@ import {
   type EditExecutionModeDto,
   type ElixirApi,
   type GhostTargetStatusDto,
+  type GoogleLoginInterceptDto,
   type HandoffBriefDto,
   type HandoffBriefRequestDto,
   type McpListResultDto,
@@ -42,6 +44,7 @@ import {
   type SiteAdapterDto,
   type StageEditInput,
   type TabsSnapshotDto,
+  type UpdateTabInputDto,
   type TabViewportBoundsDto,
   type TerminalRunInputDto,
   type TerminalRunResultDto,
@@ -80,6 +83,33 @@ const api: ElixirApi = {
   listTabs: (): Promise<TabsSnapshotDto> => ipcRenderer.invoke(IPC_CHANNELS.TABS_LIST),
   createTab: (input: CreateTabInputDto): Promise<TabsSnapshotDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.TABS_CREATE, input),
+  listProfiles: (): Promise<AccountProfileDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILES_LIST),
+  createProfile: (label: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILES_CREATE, label),
+  deleteProfile: (profileId: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILES_DELETE, profileId),
+  setTabProfile: (tabId: string, profileId: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_SET_PROFILE, tabId, profileId),
+  dismissSessionWarning: (tabId: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_DISMISS_SESSION_WARNING, tabId),
+  continueGoogleLoginInTab: (tabId: string, authUrl: string, isPopup: boolean): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_CONTINUE_GOOGLE_LOGIN, tabId, authUrl, isPopup),
+  onGoogleLoginIntercepted: (
+    listener: (payload: GoogleLoginInterceptDto) => void
+  ): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: GoogleLoginInterceptDto) => {
+      listener(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.TABS_GOOGLE_LOGIN_INTERCEPTED, wrapped)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.TABS_GOOGLE_LOGIN_INTERCEPTED, wrapped)
+    }
+  },
+  renameProfile: (profileId: string, label: string): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILES_RENAME, profileId, label),
+  updateTab: (input: UpdateTabInputDto): Promise<TabsSnapshotDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_UPDATE, input),
   activateTab: (tabId: string): Promise<TabsSnapshotDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.TABS_ACTIVATE, tabId),
   hibernateTab: (tabId: string): Promise<TabsSnapshotDto> =>

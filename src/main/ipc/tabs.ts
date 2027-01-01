@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   IPC_CHANNELS,
+  type AccountProfileDto,
   type AdaptersListResultDto,
   type ApplyEngineControlsResultDto,
   type BridgeCaptureOptionsDto,
@@ -18,7 +19,8 @@ import {
   type GhostTargetStatusDto,
   type SiteAdapterDto,
   type TabsSnapshotDto,
-  type TabViewportBoundsDto
+  type TabViewportBoundsDto,
+  type UpdateTabInputDto
 } from '@shared/ipc'
 import { BridgeRunner } from '../tabs/bridge-runner'
 import { launchSystemChromeForCdp, listCdpTargets } from '../tabs/cdp-bridge'
@@ -51,11 +53,50 @@ async function writeEngineControlsMap(
   await rename(tmp, target)
 }
 
+async function removeEngineControlsKeys(keys: string[]): Promise<void> {
+  if (keys.length === 0) return
+  const all = await readEngineControlsMap()
+  let changed = false
+  for (const key of keys) {
+    if (key in all) {
+      delete all[key]
+      changed = true
+    }
+  }
+  if (changed) {
+    await writeEngineControlsMap(all)
+  }
+}
+
 export function registerTabIpcHandlers(
   tabManager: TabManager,
   ghostManager: GhostCdpManager
 ): void {
   const bridge = new BridgeRunner(tabManager, ghostManager)
+
+  // CDP -> Integrated: copy captured cookies from Ghost/official Chrome into the shared Electron partition.
+  ghostManager.setOnCookiesCaptured(async (input, cookies, authenticated) => {
+    let imported = 0
+    if (cookies.length > 0) {
+      imported = await tabManager.importCdpCookiesIntoTabSession(
+        input.accountId,
+        cookies,
+        input.targetUrl
+      )
+    }
+    if (authenticated) {
+      await tabManager.markTabSessionSynced(input.accountId, { cdpJumpEstablished: true })
+      if (imported > 0) {
+        await tabManager.reloadTabsForProfile(input.profileId)
+      }
+    }
+  })
+
+  // Strict CDP -> Electron: never push Electron cookies over a group that has trusted CDP auth.
+  tabManager.setOnTabAuthObserved((info) => {
+    if (tabManager.hasGroupCdpAuth(info.profileId)) return
+    void ghostManager.pushCookiesToGroupProfile(info).catch(() => {})
+  })
 
   ipcMain.handle(IPC_CHANNELS.ADAPTERS_LIST, async (): Promise<AdaptersListResultDto> => {
     return tabManager.getAdapters()
@@ -79,6 +120,73 @@ export function registerTabIpcHandlers(
     }
   )
 
+  ipcMain.handle(IPC_CHANNELS.PROFILES_LIST, async (): Promise<AccountProfileDto[]> => {
+    return tabManager.listProfiles()
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.PROFILES_CREATE,
+    async (_event, label: string): Promise<TabsSnapshotDto> => {
+      return tabManager.createProfile(label)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.PROFILES_DELETE,
+    async (_event, profileId: string): Promise<TabsSnapshotDto> => {
+      const before = await tabManager.listTabs()
+      const deletedTabIds = before.tabs
+        .filter((t) => t.profileId === profileId)
+        .map((t) => t.id)
+      await ghostManager.purgeProfileDir(profileId)
+      const snapshot = await tabManager.deleteProfile(profileId)
+      await removeEngineControlsKeys(deletedTabIds.map((id) => `tab:${id}`))
+      return snapshot
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.TABS_SET_PROFILE,
+    async (_event, tabId: string, profileId: string): Promise<TabsSnapshotDto> => {
+      ghostManager.forgetAccount(tabId)
+      return tabManager.setTabProfile(tabId, profileId)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.TABS_DISMISS_SESSION_WARNING,
+    async (_event, tabId: string): Promise<TabsSnapshotDto> => {
+      return tabManager.dismissSessionExpiryWarning(tabId)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.TABS_CONTINUE_GOOGLE_LOGIN,
+    async (_event, tabId: string, authUrl: string, isPopup: boolean): Promise<void> => {
+      await tabManager.allowGoogleLoginInTab(tabId, authUrl, isPopup)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.PROFILES_RENAME,
+    async (_event, profileId: string, label: string): Promise<TabsSnapshotDto> => {
+      return tabManager.renameProfile(profileId, label)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.TABS_UPDATE,
+    async (_event, input: UpdateTabInputDto): Promise<TabsSnapshotDto> => {
+      const before = await tabManager.listTabs()
+      const previous = before.tabs.find((t) => t.id === input.tabId)
+      const snapshot = await tabManager.updateTab(input)
+      if (input.profileId && previous && previous.profileId !== input.profileId) {
+        ghostManager.forgetAccount(input.tabId)
+      }
+      return snapshot
+    }
+  )
+
   ipcMain.handle(
     IPC_CHANNELS.TABS_ACTIVATE,
     async (_event, tabId: string): Promise<TabsSnapshotDto> => {
@@ -96,8 +204,15 @@ export function registerTabIpcHandlers(
   ipcMain.handle(
     IPC_CHANNELS.TABS_CLOSE,
     async (_event, tabId: string): Promise<TabsSnapshotDto> => {
-      ghostManager.stopAccount(tabId)
-      return tabManager.closeTab(tabId)
+      const before = await tabManager.listTabs()
+      const target = before.tabs.find((t) => t.id === tabId)
+      const isShared = target
+        ? before.tabs.some((t) => t.id !== tabId && t.partition === target.partition)
+        : false
+      await ghostManager.purgeTabData(tabId, target?.profileId, !isShared)
+      const snapshot = await tabManager.closeTab(tabId)
+      await removeEngineControlsKeys([`tab:${tabId}`])
+      return snapshot
     }
   )
 
@@ -168,6 +283,7 @@ export function registerTabIpcHandlers(
       const info = await tabManager.getTabSessionInfo(tabId)
       return ghostManager.syncTab({
         accountId: info.id,
+        profileId: info.profileId,
         adapterId: info.adapter.id,
         label: info.label,
         partition: info.partition,
@@ -182,6 +298,7 @@ export function registerTabIpcHandlers(
       const info = await tabManager.getTabSessionInfo(tabId)
       return ghostManager.launchLoginWindow({
         accountId: info.id,
+        profileId: info.profileId,
         adapterId: info.adapter.id,
         label: info.label,
         partition: info.partition,

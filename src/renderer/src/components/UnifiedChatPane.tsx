@@ -33,6 +33,7 @@ import {
   Zap
 } from 'lucide-react'
 import type {
+  AccountProfileDto,
   BrowserTabDto,
   EngineControlValuesDto,
   FileNode,
@@ -140,6 +141,7 @@ interface UnifiedChatPaneProps {
   selectedRanges: Map<string, string>
   adapters: SiteAdapterDto[]
   tabs: BrowserTabDto[]
+  profiles: AccountProfileDto[]
   ghostStatuses?: GhostTargetStatusDto[]
   ghostSyncingTabId?: string | null
   cdpTarget: { wsUrl: string; title: string; adapterId: string } | null
@@ -162,6 +164,8 @@ interface UnifiedChatPaneProps {
   onSelectCdp: () => void
   onSelectApi: (providerId: string | null) => void
   onAddWebOrPlayground: (category: 'web-ai' | 'playground') => void
+  onEditTab?: (tabId: string) => void
+  onDismissSessionWarning?: (tabId: string) => void
   onManageWeb: () => void
   onManagePlaygrounds: () => void
   onAddOrManageApi: () => void
@@ -199,6 +203,7 @@ export default function UnifiedChatPane({
   selectedRanges,
   adapters,
   tabs,
+  profiles,
   ghostStatuses = [],
   ghostSyncingTabId = null,
   cdpTarget,
@@ -221,6 +226,8 @@ export default function UnifiedChatPane({
   onSelectCdp,
   onSelectApi,
   onAddWebOrPlayground,
+  onEditTab,
+  onDismissSessionWarning,
   onManageWeb,
   onManagePlaygrounds,
   onAddOrManageApi,
@@ -424,6 +431,7 @@ export default function UnifiedChatPane({
         <div className="flex min-w-0 items-center gap-2">
           <ProvidersDropdown
             tabs={tabs}
+            profiles={profiles}
             ghostStatuses={ghostStatuses}
             cdpTarget={cdpTarget}
             providers={providers}
@@ -433,6 +441,7 @@ export default function UnifiedChatPane({
             onSelectCdp={onSelectCdp}
             onSelectApi={onSelectApi}
             onAddWebOrPlayground={onAddWebOrPlayground}
+            onEditTab={onEditTab}
             onManageWeb={onManageWeb}
             onManagePlaygrounds={onManagePlaygrounds}
             onAddOrManageApi={onAddOrManageApi}
@@ -586,14 +595,49 @@ export default function UnifiedChatPane({
       </div>
 
       {/* Compact Alerts & Status Strip */}
-      {(limitWarning ||
-        allErrors.length > 0 ||
-        watching ||
-        (busy && apiStatusText) ||
-        followUpMarkdown ||
-        (activePlaygroundTabId &&
-          (activeGhostStatus?.state === 'logging-in' || activeGhostStatus?.state === 'needs-login'))) && (
+      {(() => {
+        const activeTabRecord =
+          activeEngine?.kind === 'tab' ? tabs.find((t) => t.id === activeEngine.tabId) ?? null : null
+        const showSessionExpiry = Boolean(activeTabRecord?.sessionExpiryWarning)
+        const showAlerts =
+          showSessionExpiry ||
+          limitWarning ||
+          allErrors.length > 0 ||
+          watching ||
+          (busy && apiStatusText) ||
+          followUpMarkdown ||
+          (activePlaygroundTabId &&
+            (activeGhostStatus?.state === 'logging-in' || activeGhostStatus?.state === 'needs-login'))
+        if (!showAlerts) return null
+        return (
         <div className="shrink-0 space-y-1.5 border-b border-forge-border bg-forge-panel/40 px-3 py-2">
+          {showSessionExpiry && activeTabRecord && (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+              <span className="min-w-0">
+                Session may have expired (&gt;15 days). Click to re-verify/login via CDP.
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {onLoginGhostTab && (
+                  <button
+                    type="button"
+                    onClick={() => onLoginGhostTab(activeTabRecord.id)}
+                    className="rounded border border-amber-400/45 bg-amber-500/25 px-2.5 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/35"
+                  >
+                    Verify via CDP
+                  </button>
+                )}
+                {onDismissSessionWarning && (
+                  <button
+                    type="button"
+                    onClick={() => onDismissSessionWarning(activeTabRecord.id)}
+                    className="rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-muted hover:text-forge-text"
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {activePlaygroundTabId && activeGhostStatus?.state === 'logging-in' && onSyncGhostTab && (
             <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
               <span className="min-w-0">
@@ -697,7 +741,8 @@ export default function UnifiedChatPane({
             </div>
           )}
         </div>
-      )}
+        )
+      })()}
 
       {/* Native Unified Message Thread */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">

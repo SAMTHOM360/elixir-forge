@@ -130,6 +130,7 @@ export class BridgeRunner {
     }
     const ghost = await this.ghostManager.ensureReadyForTab({
       accountId: info.id,
+      profileId: info.profileId,
       adapterId: info.adapter.id,
       label: info.label,
       partition: info.partition,

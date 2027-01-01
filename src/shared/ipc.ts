@@ -25,7 +25,16 @@ export const IPC_CHANNELS = {
   TABS_OPEN_EXTERNAL: 'tabs:open-external',
   TABS_TOGGLE_DEVTOOLS: 'tabs:toggle-devtools',
   TABS_SET_BACKGROUND: 'tabs:set-background',
+  TABS_SET_PROFILE: 'tabs:set-profile',
+  TABS_DISMISS_SESSION_WARNING: 'tabs:dismiss-session-warning',
+  TABS_GOOGLE_LOGIN_INTERCEPTED: 'tabs:google-login-intercepted',
+  TABS_CONTINUE_GOOGLE_LOGIN: 'tabs:continue-google-login',
   TABS_STATE_CHANGED: 'tabs:state-changed',
+  PROFILES_LIST: 'profiles:list',
+  PROFILES_CREATE: 'profiles:create',
+  PROFILES_DELETE: 'profiles:delete',
+  PROFILES_RENAME: 'profiles:rename',
+  TABS_UPDATE: 'tabs:update',
   ENGINE_CONTROLS_GET_ALL: 'engine-controls:get-all',
   ENGINE_CONTROLS_SET: 'engine-controls:set',
   ENGINE_CONTROLS_APPLY: 'engine-controls:apply',
@@ -254,28 +263,58 @@ export interface AdaptersListResultDto {
 
 export type TabRuntimeStatus = 'hibernated' | 'loading' | 'ready' | 'error'
 
+export interface AccountProfileDto {
+  id: string
+  label: string
+  partition: string
+  createdAt: string
+  cdpAuthEstablishedAt?: string
+}
+
+export interface GoogleLoginInterceptDto {
+  tabId: string
+  tabLabel: string
+  profileId: string
+  profileLabel: string
+  targetUrl: string
+  authUrl: string
+  isPopup: boolean
+}
+
 export interface BrowserTabDto {
   id: string
   adapterId: string
   label: string
-  url: string
   partition: string
+  profileId?: string
+  url: string
   authMode: 'webview-or-cdp' | 'cdp-recommended' | 'webview-only'
   status: TabRuntimeStatus
   currentUrl: string
   canGoBack: boolean
   canGoForward: boolean
+  hasCdpSessionJump?: boolean
+  lastSessionVerifiedAt?: string
+  sessionExpiryWarning?: boolean
   errorMessage?: string
 }
 
 export interface TabsSnapshotDto {
   tabs: BrowserTabDto[]
   activeTabId: string | null
+  profiles: AccountProfileDto[]
 }
 
 export interface CreateTabInputDto {
   adapterId: string
   label?: string
+  profileId?: string
+}
+
+export interface UpdateTabInputDto {
+  tabId: string
+  label?: string
+  profileId?: string
 }
 
 export interface CreateCustomAdapterInputDto {
@@ -324,6 +363,7 @@ export interface GhostLiveControlsSnapshotDto {
 
 export interface GhostTargetStatusDto {
   accountId: string
+  profileId?: string
   adapterId: string
   label: string
   state: GhostProfileStateDto
@@ -716,6 +756,15 @@ export interface ElixirApi {
   saveCustomAdapter: (input: CreateCustomAdapterInputDto) => Promise<SiteAdapterDto>
   listTabs: () => Promise<TabsSnapshotDto>
   createTab: (input: CreateTabInputDto) => Promise<TabsSnapshotDto>
+  listProfiles: () => Promise<AccountProfileDto[]>
+  createProfile: (label: string) => Promise<TabsSnapshotDto>
+  deleteProfile: (profileId: string) => Promise<TabsSnapshotDto>
+  setTabProfile: (tabId: string, profileId: string) => Promise<TabsSnapshotDto>
+  dismissSessionWarning: (tabId: string) => Promise<TabsSnapshotDto>
+  continueGoogleLoginInTab: (tabId: string, authUrl: string, isPopup: boolean) => Promise<void>
+  onGoogleLoginIntercepted: (listener: (payload: GoogleLoginInterceptDto) => void) => () => void
+  renameProfile: (profileId: string, label: string) => Promise<TabsSnapshotDto>
+  updateTab: (input: UpdateTabInputDto) => Promise<TabsSnapshotDto>
   activateTab: (tabId: string) => Promise<TabsSnapshotDto>
   hibernateTab: (tabId: string) => Promise<TabsSnapshotDto>
   closeTab: (tabId: string) => Promise<TabsSnapshotDto>

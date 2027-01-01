@@ -7,27 +7,33 @@ import {
   Chrome,
   ExternalLink,
   Moon,
+  Pencil,
   Plus,
   Power,
   RefreshCw,
   X,
   Zap
 } from 'lucide-react'
-import type { BrowserTabDto } from '@shared/ipc'
+import type { AccountProfileDto, BrowserTabDto } from '@shared/ipc'
+import { GroupBadge, groupTabs } from './GroupBadge'
 
 interface WebTabsPaneProps {
   tabs: BrowserTabDto[]
+  profiles?: AccountProfileDto[]
   activeTabId: string | null
   showWebViewport: boolean
   onSelectTab: (tabId: string) => void
   onHibernateTab: (tabId: string) => void
   onCloseTab: (tabId: string) => void
+  onEditTab: (tabId: string) => void
   onOpenNewTabModal: () => void
   onReload: (tabId: string) => void
   onBack: (tabId: string) => void
   onForward: (tabId: string) => void
   onOpenExternal: (tabId: string) => void
   onOpenCdpModal: () => void
+  onLoginGhostTab?: (tabId: string) => void
+  onDismissSessionWarning?: (tabId: string) => void
 }
 
 function statusDotClass(status: BrowserTabDto['status']): string {
@@ -45,6 +51,8 @@ function statusDotClass(status: BrowserTabDto['status']): string {
 
 export function WebTabStrip({
   tabs,
+  profiles,
+  onEditTab,
   activeTabId,
   apiChatActive,
   readyApiCount,
@@ -56,6 +64,8 @@ export function WebTabStrip({
   onOpenNewTabModal
 }: {
   tabs: BrowserTabDto[]
+  profiles: AccountProfileDto[]
+  onEditTab: (tabId: string) => void
   activeTabId: string | null
   apiChatActive: boolean
   readyApiCount: number
@@ -68,11 +78,23 @@ export function WebTabStrip({
 }) {
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-forge-border bg-forge-panel/60 px-2">
-      {tabs.map((tab) => {
+      {groupTabs(tabs, profiles)
+        .filter((group) => group.tabs.length > 0)
+        .map((group) => (
+          <div
+            key={group.profile?.id ?? 'legacy'}
+            className="flex shrink-0 items-center gap-1 border-r border-forge-border pr-1.5"
+          >
+            <GroupBadge profile={group.profile} />
+      {group.tabs.map((tab) => {
         const active = !showingOverlay && !apiChatActive && tab.id === activeTabId
         return (
           <div
             key={tab.id}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              onEditTab(tab.id)
+            }}
             className={`group flex shrink-0 items-center gap-1 rounded-t-md px-2 py-1 text-xs transition ${
               active
                 ? 'bg-forge-bg text-slate-100 ring-1 ring-forge-border'
@@ -117,6 +139,8 @@ export function WebTabStrip({
           </div>
         )
       })}
+          </div>
+        ))}
 
       <button
         type="button"
@@ -152,15 +176,19 @@ export function WebTabStrip({
 export default function WebTabsViewport({
   tabs,
   activeTabId,
+  profiles = [],
   showWebViewport,
   onSelectTab,
   onHibernateTab,
+  onEditTab,
   onOpenNewTabModal,
   onReload,
   onBack,
   onForward,
   onOpenExternal,
-  onOpenCdpModal
+  onOpenCdpModal,
+  onLoginGhostTab,
+  onDismissSessionWarning
 }: Omit<WebTabsPaneProps, 'onCloseTab'>) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const activeTab = activeTabId ? tabs.find((t) => t.id === activeTabId) ?? null : null
@@ -251,12 +279,15 @@ export default function WebTabsViewport({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className="hidden rounded bg-forge-elevated px-1.5 py-0.5 font-mono text-[9px] text-slate-400 xl:inline"
-            title="Isolated cookie storage partition"
+          <button
+            type="button"
+            onClick={() => onEditTab(activeTab.id)}
+            className="flex items-center gap-1 rounded hover:opacity-80"
+            title={`Change group or label. Session partition: ${activeTab.partition}`}
           >
-            {activeTab.partition.replace('persist:elixir-', 'profile:')}
-          </span>
+            <GroupBadge profile={profiles.find((p) => p.id === activeTab.profileId) ?? null} />
+            <Pencil className="h-3 w-3 text-forge-muted" />
+          </button>
           {activeTab.status !== 'hibernated' && (
             <button
               type="button"
@@ -287,6 +318,34 @@ export default function WebTabsViewport({
           </button>
         </div>
       </div>
+
+      {activeTab.sessionExpiryWarning && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+          <span className="min-w-0 truncate">
+            Session may have expired (&gt;15 days). Click to re-verify/login via CDP.
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onLoginGhostTab && (
+              <button
+                type="button"
+                onClick={() => onLoginGhostTab(activeTab.id)}
+                className="rounded border border-amber-400/45 bg-amber-500/25 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/35"
+              >
+                Verify via CDP
+              </button>
+            )}
+            {onDismissSessionWarning && (
+              <button
+                type="button"
+                onClick={() => onDismissSessionWarning(activeTab.id)}
+                className="rounded border border-forge-border bg-forge-elevated px-2 py-0.5 text-[10px] text-forge-muted hover:text-forge-text"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Native WebContentsView Mount Area */}
       <div ref={hostRef} className="relative min-h-0 flex-1 bg-[#0b0e14]">

@@ -10,7 +10,22 @@ export interface ElectronCookieLike {
   session?: boolean
 }
 
+export interface ElectronCookieSetDetails {
+  url: string
+  name: string
+  value: string
+  domain?: string
+  path?: string
+  secure?: boolean
+  httpOnly?: boolean
+  sameSite?: 'unspecified' | 'no_restriction' | 'lax' | 'strict'
+  expirationDate?: number
+}
+
 export type CdpSameSite = 'Strict' | 'Lax' | 'None'
+
+/** 15 days in milliseconds for non-Google session expiry safety guard. */
+export const SESSION_EXPIRY_WARN_MS = 15 * 24 * 60 * 60 * 1000
 
 export interface CdpCookieParam {
   name: string
@@ -45,6 +60,7 @@ export interface GhostLiveControlsSnapshot {
 
 export interface GhostTargetStatus {
   accountId: string
+  profileId?: string
   adapterId: string
   label: string
   state: GhostProfileState
@@ -82,6 +98,76 @@ const GOOGLE_AUTH_COOKIE_HOSTS = [
 export function isPlaygroundAdapter(adapterId: string): boolean {
   const id = adapterId.trim().toLowerCase()
   return id === 'ai-studio' || id.includes('playground')
+}
+
+/**
+ * Returns true when a URL starts or participates in a Google Sign-In / OAuth flow
+ * (used to catch Google logins in Electron tabs and offer official Chrome CDP login).
+ */
+export function isGoogleSignInUrl(url: string): boolean {
+  if (!url) return false
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  const host = parsed.hostname.toLowerCase()
+  const pathname = parsed.pathname.toLowerCase()
+  if (host === 'accounts.google.com') {
+    return (
+      pathname.includes('/signin') ||
+      pathname.includes('/servicelogin') ||
+      pathname.includes('/o/oauth2') ||
+      pathname.includes('/v3/signin') ||
+      pathname.includes('/accountchooser') ||
+      pathname.includes('/addsession') ||
+      pathname.includes('/interactive') ||
+      pathname === '/'
+    )
+  }
+  if (host === 'oauth2.googleapis.com') return true
+  return false
+}
+
+/**
+ * Returns true when a URL belongs to the Google ecosystem (excluded from the
+ * 15-day non-Google session expiry soft warning guard).
+ */
+export function isGoogleEcosystemUrl(targetUrl: string): boolean {
+  if (!targetUrl) return false
+  let host = ''
+  try {
+    host = new URL(targetUrl).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  return GOOGLE_AUTH_COOKIE_HOSTS.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
+}
+
+/**
+ * Determines whether a non-Google tab should display the soft 15-day session
+ * expiry warning prompt.
+ */
+export function isSessionExpiryWarningDue(input: {
+  targetUrl: string
+  lastVerifiedAt?: string
+  dismissedAt?: string
+  nowMs?: number
+}): boolean {
+  if (isGoogleEcosystemUrl(input.targetUrl)) return false
+  if (!input.lastVerifiedAt) return false
+  const verifiedMs = Date.parse(input.lastVerifiedAt)
+  if (!Number.isFinite(verifiedMs)) return false
+  const nowMs = input.nowMs ?? Date.now()
+  if (nowMs - verifiedMs <= SESSION_EXPIRY_WARN_MS) return false
+  if (input.dismissedAt) {
+    const dismissedMs = Date.parse(input.dismissedAt)
+    if (Number.isFinite(dismissedMs) && nowMs - dismissedMs <= SESSION_EXPIRY_WARN_MS) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Sanitizes an account/tab ID into a safe cross-OS profile folder name. */
@@ -189,6 +275,89 @@ export function mapSameSiteToCdp(sameSite?: string): CdpSameSite | undefined {
     default:
       return undefined
   }
+}
+
+/** Maps CDP `Network.CookieSameSite` values to Electron `session.cookies.set()` values. */
+export function mapSameSiteToElectron(
+  sameSite?: CdpSameSite
+): ElectronCookieSetDetails['sameSite'] | undefined {
+  switch (sameSite) {
+    case 'Strict':
+      return 'strict'
+    case 'Lax':
+      return 'lax'
+    case 'None':
+      return 'no_restriction'
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Converts CDP cookies captured from official Chrome / Ghost CDP into Electron
+ * `session.cookies.set()` payloads, scoped to allowed hosts for the target URL.
+ */
+export function cdpCookiesToElectronDetails(
+  cookies: CdpCookieParam[],
+  options: {
+    targetUrl: string
+    allowedDomains?: string[]
+    nowSec?: number
+  }
+): ElectronCookieSetDetails[] {
+  const nowSec = options.nowSec ?? Date.now() / 1000
+  const allowedDomains =
+    options.allowedDomains && options.allowedDomains.length > 0
+      ? options.allowedDomains
+      : extractCookieHostFilter(options.targetUrl)
+
+  const out: ElectronCookieSetDetails[] = []
+  for (const cookie of cookies) {
+    const name = cookie.name?.trim()
+    if (!name) continue
+    if (typeof cookie.expires === 'number' && Number.isFinite(cookie.expires) && cookie.expires <= nowSec) {
+      continue
+    }
+
+    const isHostPrefix = name.startsWith('__Host-')
+    const isSecurePrefix = name.startsWith('__Secure-')
+    let rawHost = ''
+    if (cookie.url) {
+      try {
+        rawHost = new URL(cookie.url).hostname
+      } catch {
+        rawHost = ''
+      }
+    } else if (cookie.domain) {
+      rawHost = cookie.domain.trim()
+    }
+    const cleanHost = rawHost.replace(/^\.+/, '')
+    if (!cleanHost) continue
+    if (!cookieMatchesHosts(cleanHost, allowedDomains)) continue
+
+    const secure = Boolean(cookie.secure) || isHostPrefix || isSecurePrefix || cookie.sameSite === 'None'
+    const path = isHostPrefix ? '/' : cookie.path?.trim() || '/'
+    const scheme = secure ? 'https' : 'http'
+    const detail: ElectronCookieSetDetails = {
+      url: `${scheme}://${cleanHost}${path.startsWith('/') ? path : `/${path}`}`,
+      name,
+      value: cookie.value ?? '',
+      path,
+      secure,
+      httpOnly: Boolean(cookie.httpOnly)
+    }
+
+    if (!isHostPrefix && cookie.domain && cookie.domain.startsWith('.')) {
+      detail.domain = cookie.domain
+    }
+    const sameSite = mapSameSiteToElectron(cookie.sameSite)
+    if (sameSite) detail.sameSite = sameSite
+    if (typeof cookie.expires === 'number' && Number.isFinite(cookie.expires) && cookie.expires > nowSec) {
+      detail.expirationDate = Math.floor(cookie.expires)
+    }
+    out.push(detail)
+  }
+  return out
 }
 
 /**

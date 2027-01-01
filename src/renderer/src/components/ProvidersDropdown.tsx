@@ -4,11 +4,18 @@ import {
   ChevronDown,
   FlaskConical,
   Globe,
+  Pencil,
   Plus,
   Settings2,
   Zap
 } from 'lucide-react'
-import type { BrowserTabDto, GhostTargetStatusDto, ProviderPublicDto } from '@shared/ipc'
+import type {
+  AccountProfileDto,
+  BrowserTabDto,
+  GhostTargetStatusDto,
+  ProviderPublicDto
+} from '@shared/ipc'
+import { GroupBadge } from './GroupBadge'
 
 export type ChatEngineCategory = 'web-ai' | 'playground' | 'api'
 
@@ -53,6 +60,7 @@ export function classifyAdapterCategory(adapterId: string): 'web-ai' | 'playgrou
 
 interface ProvidersDropdownProps {
   tabs: BrowserTabDto[]
+  profiles: AccountProfileDto[]
   ghostStatuses?: GhostTargetStatusDto[]
   cdpTarget: { wsUrl: string; title: string; adapterId: string } | null
   providers: ProviderPublicDto[]
@@ -62,6 +70,7 @@ interface ProvidersDropdownProps {
   onSelectCdp: () => void
   onSelectApi: (providerId: string | null) => void
   onAddWebOrPlayground: (category: 'web-ai' | 'playground') => void
+  onEditTab?: (tabId: string) => void
   onManageWeb: () => void
   onManagePlaygrounds: () => void
   onAddOrManageApi: () => void
@@ -81,6 +90,7 @@ function isProviderReady(p: ProviderPublicDto): boolean {
 
 export default function ProvidersDropdown({
   tabs,
+  profiles,
   ghostStatuses = [],
   cdpTarget,
   providers,
@@ -90,6 +100,7 @@ export default function ProvidersDropdown({
   onSelectCdp,
   onSelectApi,
   onAddWebOrPlayground,
+  onEditTab,
   onManageWeb,
   onManagePlaygrounds,
   onAddOrManageApi,
@@ -128,6 +139,10 @@ export default function ProvidersDropdown({
   const webTabs = tabs.filter((t) => classifyAdapterCategory(t.adapterId) === 'web-ai')
   const playgroundTabs = tabs.filter((t) => classifyAdapterCategory(t.adapterId) === 'playground')
 
+  const activeTab =
+    activeEngine?.kind === 'tab' ? tabs.find((t) => t.id === activeEngine.tabId) ?? null : null
+  const profileOf = (tab: BrowserTabDto) => profiles.find((p) => p.id === tab.profileId) ?? null
+
   const activeIcon =
     activeEngine?.category === 'api' ? (
       <Zap className="h-3.5 w-3.5 text-amber-400" />
@@ -161,6 +176,7 @@ export default function ProvidersDropdown({
         <span className="truncate">
           {activeEngine ? activeEngine.label : 'Select AI Engine'}
         </span>
+        {activeTab && <GroupBadge profile={profileOf(activeTab)} />}
         <ChevronDown className={`h-3 w-3 shrink-0 text-forge-muted transition ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -207,28 +223,55 @@ export default function ProvidersDropdown({
                 {webTabs.map((tab) => {
                   const selected = activeEngine?.kind === 'tab' && activeEngine.tabId === tab.id
                   return (
-                    <button
+                    <div
                       key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setOpenState(false)
-                        onSelectTab(tab.id)
-                      }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition ${
+                      className={`group flex w-full items-center gap-1 rounded-md px-1 py-0.5 transition ${
                         selected
                           ? 'bg-forge-accent-soft text-forge-text ring-1 ring-forge-accent/40'
                           : 'text-forge-text/90 hover:bg-forge-elevated'
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(tab.status)}`} />
-                        <span className="truncate font-medium">{tab.label}</span>
-                        <span className="shrink-0 rounded bg-forge-bg/70 px-1 py-0.5 font-mono text-[9px] text-forge-muted">
-                          {tab.status}
-                        </span>
-                      </div>
-                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-forge-accent" />}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenState(false)
+                          onSelectTab(tab.id)
+                        }}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 px-1 py-1 text-left text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(tab.status)}`} />
+                          <span className="truncate font-medium">{tab.label}</span>
+                          <GroupBadge profile={profileOf(tab)} />
+                          {tab.sessionExpiryWarning && (
+                            <span
+                              className="shrink-0 rounded bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] text-amber-300"
+                              title="Session may have expired (>15 days). Re-verify/login via CDP."
+                            >
+                              15d?
+                            </span>
+                          )}
+                          <span className="shrink-0 rounded bg-forge-bg/70 px-1 py-0.5 font-mono text-[9px] text-forge-muted">
+                            {tab.status}
+                          </span>
+                        </div>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-forge-accent" />}
+                      </button>
+                      {onEditTab && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setOpenState(false)
+                            onEditTab(tab.id)
+                          }}
+                          title={`Edit ${tab.label} & group`}
+                          className="rounded p-1 text-forge-muted opacity-70 hover:bg-forge-bg/60 hover:text-forge-text group-hover:opacity-100"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   )
                 })}
               </div>
@@ -323,28 +366,47 @@ export default function ProvidersDropdown({
                           : 'idle'
                     : tab.status
                   return (
-                    <button
+                    <div
                       key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setOpenState(false)
-                        onSelectTab(tab.id)
-                      }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition ${
+                      className={`group flex w-full items-center gap-1 rounded-md px-1 py-0.5 transition ${
                         selected
                           ? 'bg-forge-accent-soft text-forge-text ring-1 ring-forge-accent/40'
                           : 'text-forge-text/90 hover:bg-forge-elevated'
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(dotState)}`} />
-                        <span className="truncate font-medium">{tab.label}</span>
-                        <span className="shrink-0 rounded bg-forge-bg/70 px-1 py-0.5 font-mono text-[9px] text-forge-muted">
-                          {badgeLabel}
-                        </span>
-                      </div>
-                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-forge-accent" />}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenState(false)
+                          onSelectTab(tab.id)
+                        }}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 px-1 py-1 text-left text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(dotState)}`} />
+                          <span className="truncate font-medium">{tab.label}</span>
+                          <GroupBadge profile={profileOf(tab)} />
+                          <span className="shrink-0 rounded bg-forge-bg/70 px-1 py-0.5 font-mono text-[9px] text-forge-muted">
+                            {badgeLabel}
+                          </span>
+                        </div>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-forge-accent" />}
+                      </button>
+                      {onEditTab && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setOpenState(false)
+                            onEditTab(tab.id)
+                          }}
+                          title={`Edit ${tab.label} & group`}
+                          className="rounded p-1 text-forge-muted opacity-70 hover:bg-forge-bg/60 hover:text-forge-text group-hover:opacity-100"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   )
                 })}
               </div>
@@ -417,28 +479,44 @@ export default function ProvidersDropdown({
                 const ready = isProviderReady(p)
                 const selected = activeEngine?.kind === 'api' && activeEngine.providerId === p.id
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setOpenState(false)
-                      onSelectApi(p.id)
-                    }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition ${
+                    className={`group flex w-full items-center gap-1 rounded-md px-1 py-0.5 transition ${
                       selected
                         ? 'bg-forge-accent-soft text-forge-text ring-1 ring-forge-accent/40'
-                          : 'text-forge-text/90 hover:bg-forge-elevated'
+                        : 'text-forge-text/90 hover:bg-forge-elevated'
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(ready ? 'ready' : 'idle')}`} />
-                        <span className="truncate font-medium">{p.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenState(false)
+                        onSelectApi(p.id)
+                      }}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 px-1 py-1 text-left text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(ready ? 'ready' : 'idle')}`} />
+                          <span className="truncate font-medium">{p.name}</span>
+                        </div>
+                        <p className="truncate pl-3.5 font-mono text-[9px] text-forge-muted">{p.model}</p>
                       </div>
-                      <p className="truncate pl-3.5 font-mono text-[9px] text-forge-muted">{p.model}</p>
-                    </div>
-                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-forge-accent" />}
-                  </button>
+                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-forge-accent" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setOpenState(false)
+                        onAddOrManageApi()
+                      }}
+                      title={`Edit ${p.name}`}
+                      className="rounded p-1 text-forge-muted opacity-70 hover:bg-forge-bg/60 hover:text-forge-text group-hover:opacity-100"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  </div>
                 )
               })}
             </div>

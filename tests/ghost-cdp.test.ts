@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  cdpCookiesToElectronDetails,
   chooseBestCdpTarget,
   cookieMatchesHosts,
   detectAuthRedirectUrl,
   extractCookieHostFilter,
   GhostStateRegistry,
   hasAuthenticatedCookies,
+  isGoogleEcosystemUrl,
+  isGoogleSignInUrl,
   isPlaygroundAdapter,
+  isSessionExpiryWarningDue,
   mapSameSiteToCdp,
+  mapSameSiteToElectron,
   sanitizeHeadlessUserAgent,
   sanitizeProfileId,
-  serializeElectronCookiesForCdp
+  serializeElectronCookiesForCdp,
+  SESSION_EXPIRY_WARN_MS
 } from '../src/core/ghost-cdp'
 
 describe('ghost-cdp helpers', () => {
@@ -232,6 +238,112 @@ describe('ghost-cdp helpers', () => {
         'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36'
       ),
       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36'
+    )
+  })
+
+  it('converts CDP cookies back to Electron cookie set details safely', () => {
+    const nowSec = 1_750_000_000
+    assert.equal(mapSameSiteToElectron('Strict'), 'strict')
+    assert.equal(mapSameSiteToElectron('Lax'), 'lax')
+    assert.equal(mapSameSiteToElectron('None'), 'no_restriction')
+    assert.equal(mapSameSiteToElectron(undefined), undefined)
+
+    const details = cdpCookiesToElectronDetails(
+      [
+        {
+          name: 'sessionKey',
+          value: 'sk-ant-123',
+          domain: '.claude.ai',
+          path: '/',
+          secure: true,
+          httpOnly: true,
+          sameSite: 'None',
+          expires: nowSec + 3600
+        },
+        {
+          name: '__Host-csrf',
+          value: 'csrf-val',
+          url: 'https://claude.ai/',
+          path: '/api',
+          secure: false,
+          httpOnly: true
+        },
+        {
+          name: 'expired',
+          value: 'old',
+          domain: '.claude.ai',
+          expires: nowSec - 10
+        },
+        {
+          name: 'unrelated',
+          value: 'nope',
+          domain: '.example.com'
+        }
+      ],
+      { targetUrl: 'https://claude.ai/new', nowSec }
+    )
+
+    assert.equal(details.length, 2)
+    assert.equal(details[0].url, 'https://claude.ai/')
+    assert.equal(details[0].domain, '.claude.ai')
+    assert.equal(details[0].sameSite, 'no_restriction')
+    assert.equal(details[0].expirationDate, nowSec + 3600)
+    assert.equal(details[1].name, '__Host-csrf')
+    assert.equal(details[1].domain, undefined)
+    assert.equal(details[1].path, '/')
+    assert.equal(details[1].secure, true)
+  })
+
+  it('applies the 15-day session expiry warning only to non-Google services', () => {
+    const nowMs = Date.UTC(2027, 0, 20)
+    const sixteenDaysAgo = new Date(nowMs - SESSION_EXPIRY_WARN_MS - 1000).toISOString()
+    const tenDaysAgo = new Date(nowMs - 10 * 24 * 60 * 60 * 1000).toISOString()
+    const oneDayAgo = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString()
+
+    assert.equal(isGoogleEcosystemUrl('https://aistudio.google.com/prompts/new_chat'), true)
+    assert.equal(isGoogleEcosystemUrl('https://www.google.com'), true)
+    assert.equal(isGoogleEcosystemUrl('https://fonts.gstatic.com'), true)
+    assert.equal(isGoogleEcosystemUrl('https://chatgpt.com'), false)
+    assert.equal(isGoogleEcosystemUrl('https://claude.ai/new'), false)
+
+    assert.equal(isGoogleSignInUrl('https://accounts.google.com/v3/signin/identifier?continue=...'), true)
+    assert.equal(isGoogleSignInUrl('https://accounts.google.com/o/oauth2/v2/auth?client_id=123'), true)
+    assert.equal(isGoogleSignInUrl('https://oauth2.googleapis.com/token'), true)
+    assert.equal(isGoogleSignInUrl('https://chatgpt.com/'), false)
+    assert.equal(isGoogleSignInUrl('https://aistudio.google.com/prompts/new_chat'), false)
+
+    assert.equal(
+      isSessionExpiryWarningDue({
+        targetUrl: 'https://aistudio.google.com/prompts/new_chat',
+        lastVerifiedAt: sixteenDaysAgo,
+        nowMs
+      }),
+      false
+    )
+    assert.equal(
+      isSessionExpiryWarningDue({
+        targetUrl: 'https://chatgpt.com/',
+        lastVerifiedAt: tenDaysAgo,
+        nowMs
+      }),
+      false
+    )
+    assert.equal(
+      isSessionExpiryWarningDue({
+        targetUrl: 'https://chatgpt.com/',
+        lastVerifiedAt: sixteenDaysAgo,
+        nowMs
+      }),
+      true
+    )
+    assert.equal(
+      isSessionExpiryWarningDue({
+        targetUrl: 'https://chatgpt.com/',
+        lastVerifiedAt: sixteenDaysAgo,
+        dismissedAt: oneDayAgo,
+        nowMs
+      }),
+      false
     )
   })
 })

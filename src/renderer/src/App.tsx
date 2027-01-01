@@ -7,6 +7,7 @@ import {
   Plug,
   Sparkles,
   Terminal,
+  Users,
   X,
   Zap
 } from 'lucide-react'
@@ -15,6 +16,7 @@ import type {
   BridgeTarget,
   CdpTargetDto,
   EngineControlValuesDto,
+  GoogleLoginInterceptDto,
   TaskMetaPatchDto
 } from '@shared/ipc'
 import CdpAttachModal from './components/CdpAttachModal'
@@ -25,6 +27,7 @@ import HandoffModal from './components/HandoffModal'
 import McpModal from './components/McpModal'
 import MenuBar from './components/MenuBar'
 import NewTabModal from './components/NewTabModal'
+import ProfileManagerModal from './components/ProfileManagerModal'
 import ProvidersModal from './components/ProvidersModal'
 import {
   classifyAdapterCategory,
@@ -52,6 +55,14 @@ export default function App() {
   const [mcpModalOpen, setMcpModalOpen] = useState<boolean>(false)
   const [aboutModalOpen, setAboutModalOpen] = useState<boolean>(false)
   const [menuOpen, setMenuOpen] = useState<boolean>(false)
+  const [groupsModal, setGroupsModal] = useState<{ focusTabId: string | null } | null>(null)
+  const [googleLoginPrompt, setGoogleLoginPrompt] = useState<GoogleLoginInterceptDto | null>(null)
+
+  useEffect(() => {
+    return window.elixir.onGoogleLoginIntercepted((payload) => {
+      setGoogleLoginPrompt(payload)
+    })
+  }, [])
   const [providerDropdownOpen, setProviderDropdownOpen] = useState<boolean>(false)
   const [liveViewMode, setLiveViewMode] = useState<'off' | 'split' | 'full'>('off')
   const [unifiedMessages, setUnifiedMessages] = useState<UnifiedChatMessage[]>([])
@@ -348,6 +359,8 @@ export default function App() {
       ws.activeEdit ||
       ws.previewFile ||
       bridge.newTabModalOpen ||
+      groupsModal !== null ||
+      googleLoginPrompt !== null ||
       bridge.cdpModalOpen ||
       handoffModalOpen ||
       providersModalOpen ||
@@ -416,6 +429,11 @@ export default function App() {
     },
     [activeControlValues.model, activeControlValues.systemPrompt, activeControlValues.temperature, activeEngine, api, bridge, ws.selectedRanges]
   )
+
+  const openGroupsModal = (focusTabId: string | null = null) => {
+    bridge.setTabModalError(null)
+    setGroupsModal({ focusTabId })
+  }
 
   const handleOpenStagedFile = useCallback(
     (relPath: string) => {
@@ -580,6 +598,15 @@ export default function App() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => openGroupsModal()}
+            className="flex items-center gap-1.5 rounded-md border border-forge-border bg-forge-elevated px-2.5 py-1 text-xs text-forge-text transition hover:border-forge-accent/50"
+            title="Manage groups (shared logins) and tabs"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Groups</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setProvidersModalOpen(true)}
             className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
               api.readyApiCount > 0
@@ -712,6 +739,7 @@ export default function App() {
                     selectedRanges={ws.selectedRanges}
                     adapters={bridge.adapters}
                     tabs={bridge.tabs}
+                    profiles={bridge.profiles}
                     ghostStatuses={bridge.ghostStatuses}
                     ghostSyncingTabId={bridge.ghostSyncingTabId}
                     cdpTarget={bridge.cdpTarget}
@@ -745,6 +773,8 @@ export default function App() {
                       bridge.setTabModalError(null)
                       bridge.setNewTabModalOpen(true)
                     }}
+                    onEditTab={(tabId) => openGroupsModal(tabId)}
+                    onDismissSessionWarning={(tabId) => void bridge.handleDismissSessionWarning(tabId)}
                     onManageWeb={() => {
                       closeCenterOverlays()
                       setLiveViewMode('full')
@@ -842,6 +872,8 @@ export default function App() {
                   </div>
                   <WebTabStrip
                     tabs={bridge.tabs}
+                    profiles={bridge.profiles}
+                    onEditTab={openGroupsModal}
                     activeTabId={bridge.activeTabId}
                     apiChatActive={false}
                     readyApiCount={api.readyApiCount}
@@ -860,10 +892,12 @@ export default function App() {
                   />
                   <WebTabsViewport
                     tabs={bridge.tabs}
+                    profiles={bridge.profiles}
                     activeTabId={bridge.activeTabId}
                     showWebViewport={!showingOverlay}
                     onSelectTab={(id) => void bridge.handleSelectTab(id)}
                     onHibernateTab={(id) => void bridge.handleHibernateTab(id)}
+                    onEditTab={openGroupsModal}
                     onOpenNewTabModal={() => {
                       bridge.setTabModalError(null)
                       bridge.setNewTabModalOpen(true)
@@ -873,6 +907,8 @@ export default function App() {
                     onForward={(id) => void window.elixir.navForwardTab(id)}
                     onOpenExternal={(id) => void window.elixir.openTabExternal(id)}
                     onOpenCdpModal={() => bridge.setCdpModalOpen(true)}
+                    onLoginGhostTab={(id) => void bridge.handleLoginGhostTab(id)}
+                    onDismissSessionWarning={(id) => void bridge.handleDismissSessionWarning(id)}
                   />
                 </div>
               )}
@@ -930,10 +966,16 @@ export default function App() {
       {bridge.newTabModalOpen && (
         <NewTabModal
           adapters={bridge.adapters}
+          profiles={bridge.profiles}
           busy={bridge.tabModalBusy}
           error={bridge.tabModalError}
           onCreateTab={bridge.handleCreateTab}
+          onCreateProfile={bridge.handleCreateProfile}
           onCreateCustomSite={bridge.handleCreateCustomSite}
+          onManageGroups={() => {
+            bridge.setNewTabModalOpen(false)
+            openGroupsModal()
+          }}
           onClose={() => bridge.setNewTabModalOpen(false)}
         />
       )}
@@ -985,6 +1027,78 @@ export default function App() {
           onConnectedCountChanged={setConnectedMcpCount}
           onClose={() => setMcpModalOpen(false)}
         />
+      )}
+
+      {groupsModal && (
+        <ProfileManagerModal
+          tabs={bridge.tabs}
+          profiles={bridge.profiles}
+          focusTabId={groupsModal.focusTabId}
+          error={bridge.tabModalError}
+          onCreateProfile={bridge.handleCreateProfile}
+          onRenameProfile={bridge.handleRenameProfile}
+          onDeleteProfile={bridge.handleDeleteProfile}
+          onUpdateTab={bridge.handleUpdateTab}
+          onHibernateTab={(id) => void bridge.handleHibernateTab(id)}
+          onCloseTab={(id) => void bridge.handleCloseTab(id)}
+          onClose={() => setGroupsModal(null)}
+        />
+      )}
+
+      {googleLoginPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-forge-border bg-forge-panel p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-forge-text">
+                  Google Sign-In detected for group {googleLoginPrompt.profileLabel}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-forge-muted">
+                  Signing in once through official Chrome (CDP) gives you a trusted, BotGuard-free
+                  session that automatically syncs into <strong className="text-forge-text">every</strong>{' '}
+                  tab in <strong className="text-forge-text">{googleLoginPrompt.profileLabel}</strong>{' '}
+                  (AI Studio, ChatGPT, Claude, etc.).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGoogleLoginPrompt(null)}
+                className="rounded p-1 text-forge-muted hover:bg-forge-elevated hover:text-forge-text"
+                title="Cancel"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const prompt = googleLoginPrompt
+                  setGoogleLoginPrompt(null)
+                  void window.elixir.continueGoogleLoginInTab(
+                    prompt.tabId,
+                    prompt.authUrl,
+                    prompt.isPopup
+                  )
+                }}
+                className="rounded-lg border border-forge-border bg-forge-elevated px-3 py-1.5 text-xs text-forge-muted hover:text-forge-text"
+              >
+                Continue in Tab Anyway
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const prompt = googleLoginPrompt
+                  setGoogleLoginPrompt(null)
+                  void bridge.handleLoginGhostTab(prompt.tabId)
+                }}
+                className="rounded-lg border border-emerald-500/45 bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/30"
+              >
+                Continue via Chrome (CDP)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {aboutModalOpen && (
