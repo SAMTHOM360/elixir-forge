@@ -10,6 +10,7 @@ import {
   hasAuthenticatedCookies,
   isGoogleEcosystemUrl,
   isGoogleSignInUrl,
+  isLoginCompleteOnTarget,
   isPlaygroundAdapter,
   isSessionExpiryWarningDue,
   mapSameSiteToCdp,
@@ -344,6 +345,44 @@ describe('ghost-cdp helpers', () => {
         nowMs
       }),
       false
+    )
+  })
+
+  it('detects completed login on target origin accurately', () => {
+    const aiStudio = 'https://aistudio.google.com/prompts/new_chat'
+    assert.equal(
+      isLoginCompleteOnTarget({
+        currentUrl: 'https://accounts.google.com/v3/signin/identifier',
+        targetUrl: aiStudio,
+        cookies: [{ name: 'SID', value: 'sid', domain: '.google.com' }]
+      }),
+      false
+    )
+    assert.equal(
+      isLoginCompleteOnTarget({
+        currentUrl: 'https://aistudio.google.com/prompts/new_chat',
+        targetUrl: aiStudio,
+        cookies: [{ name: 'NID', value: 'anon', domain: '.google.com' }]
+      }),
+      false
+    )
+    assert.equal(
+      isLoginCompleteOnTarget({
+        currentUrl: 'https://aistudio.google.com/prompts/new_chat',
+        targetUrl: aiStudio,
+        cookies: [{ name: '__Secure-1PSID', value: 'real', domain: '.google.com' }],
+        hasInput: true
+      }),
+      true
+    )
+    assert.equal(
+      isLoginCompleteOnTarget({
+        currentUrl: 'https://custom-ai.example.com/chat',
+        targetUrl: 'https://custom-ai.example.com/',
+        cookies: [{ name: 'app_session', value: 'abc', domain: '.custom-ai.example.com' }],
+        hasInput: true
+      }),
+      true
     )
   })
 })

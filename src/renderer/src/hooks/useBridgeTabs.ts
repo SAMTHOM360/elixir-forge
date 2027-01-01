@@ -71,6 +71,7 @@ export function useBridgeTabs({
   const [followUpMarkdown, setFollowUpMarkdown] = useState<string>('')
   const [bridgeErrors, setBridgeErrors] = useState<string[]>([])
   const watchSessionRef = useRef<number>(0)
+  const autoSyncAttemptedRef = useRef<Set<string>>(new Set())
 
   const stopWatching = useCallback(() => {
     watchSessionRef.current += 1
@@ -122,8 +123,54 @@ export function useBridgeTabs({
       const snap = await window.elixir.activateTab(tabId)
       setTabs(snap.tabs)
       setActiveTabId(snap.activeTabId)
+
+      const selected = snap.tabs.find((t) => t.id === tabId)
+      const isPlayground =
+        selected &&
+        (selected.adapterId.toLowerCase() === 'ai-studio' ||
+          selected.adapterId.toLowerCase().includes('playground'))
+      if (isPlayground && !autoSyncAttemptedRef.current.has(tabId)) {
+        const currentGhost = ghostStatuses.find((g) => g.accountId === tabId)
+        const busyOrReady =
+          currentGhost &&
+          (currentGhost.state === 'ready' ||
+            currentGhost.state === 'starting' ||
+            currentGhost.state === 'syncing' ||
+            currentGhost.state === 'logging-in')
+        if (!busyOrReady) {
+          autoSyncAttemptedRef.current.add(tabId)
+          void (async () => {
+            setGhostSyncingTabId(tabId)
+            try {
+              const status = await window.elixir.syncGhostTab(tabId)
+              setGhostStatuses((prev) => {
+                const rest = prev.filter((item) => item.accountId !== status.accountId)
+                return [...rest, status]
+              })
+              if (status.state === 'needs-login') {
+                const loginStatus = await window.elixir.loginGhostTab(tabId)
+                setGhostStatuses((prev) => {
+                  const rest = prev.filter((item) => item.accountId !== loginStatus.accountId)
+                  return [...rest, loginStatus]
+                })
+                if (loginStatus.state === 'logging-in') {
+                  showNotice(
+                    'Official Chrome opened for login — it will auto-sync & close once signed in'
+                  )
+                }
+              } else if (status.state === 'ready') {
+                showNotice(`Ghost Chrome ready (${status.syncedCookieCount ?? 0} synced cookies)`)
+              }
+            } catch {
+              // User can still trigger Chrome Login / Re-sync manually.
+            } finally {
+              setGhostSyncingTabId((curr) => (curr === tabId ? null : curr))
+            }
+          })()
+        }
+      }
     },
-    [onCloseCenterOverlays, onLeaveApiChat, stopWatching]
+    [ghostStatuses, onCloseCenterOverlays, onLeaveApiChat, showNotice, stopWatching]
   )
 
   const handleHibernateTab = useCallback(
@@ -137,6 +184,7 @@ export function useBridgeTabs({
   )
 
   const handleCloseTab = useCallback(async (tabId: string) => {
+    autoSyncAttemptedRef.current.delete(tabId)
     const snap = await window.elixir.closeTab(tabId)
     setTabs(snap.tabs)
     setActiveTabId(snap.activeTabId)
@@ -290,7 +338,10 @@ export function useBridgeTabs({
   const handleUpdateTab = useCallback(
     async (input: UpdateTabInputDto): Promise<boolean> => {
       try {
-        if (input.profileId) stopWatching()
+        if (input.profileId) {
+          stopWatching()
+          autoSyncAttemptedRef.current.delete(input.tabId)
+        }
         const snap = await window.elixir.updateTab(input)
         setTabs(snap.tabs)
         setProfiles(snap.profiles)

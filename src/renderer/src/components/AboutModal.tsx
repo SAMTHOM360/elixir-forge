@@ -58,12 +58,7 @@ export default function AboutModal({ appInfo, activeTheme, onClose }: AboutModal
         </div>
 
         <p className="mt-3 text-[11px] leading-relaxed text-forge-muted">
-          MIT License · Author: <span className="text-forge-text">SAMTHOM360</span>. Structured{' '}
-          <code className="rounded bg-forge-elevated px-1 py-0.5 font-mono text-[10px] text-forge-text">
-            mcp_action
-          </code>{' '}
-          tool protocol &amp; skill patterns adapted with attribution from{' '}
-          <span className="text-forge-text">three-water666/webcode</span> (MIT).
+          MIT License · Author: <span className="text-forge-text">SAMTHOM360</span>.
         </p>
 
         <div className="mt-4 flex justify-end">

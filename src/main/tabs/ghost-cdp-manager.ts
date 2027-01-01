@@ -12,6 +12,8 @@ import {
   detectAuthRedirectUrl,
   GhostStateRegistry,
   hasAuthenticatedCookies,
+  isLoginCompleteOnTarget,
+  isPlaygroundAdapter,
   serializeElectronCookiesForCdp,
   type CdpCookieParam,
   type GhostLiveControlsSnapshot,
@@ -64,6 +66,9 @@ const GHOST_KEEP_ALIVE_INTERVAL_MS = 45 * 1000
 /** Grace delay after interactive DOM ops so Angular dispatches BotGuard RPCs while visible before parking. */
 const GHOST_PARK_DELAY_MS = 600
 
+/** Poll interval while official Chrome login window is open to detect login completion. */
+const LOGIN_POLL_INTERVAL_MS = 1800
+
 async function sleep(ms: number): Promise<void> {
   await new Promise((r) => setTimeout(r, ms))
 }
@@ -79,6 +84,7 @@ export class GhostCdpManager {
   private readonly idleTimers = new Map<string, NodeJS.Timeout>()
   private readonly parkTimers = new Map<string, NodeJS.Timeout>()
   private readonly keepAliveTimers = new Map<string, NodeJS.Timeout>()
+  private readonly loginPollTimers = new Map<string, NodeJS.Timeout>()
   private readonly registry = new GhostStateRegistry()
   private readonly onStateChanged?: (statuses: GhostTargetStatus[]) => void
   private onCookiesCaptured?: (
@@ -198,6 +204,14 @@ export class GhostCdpManager {
     if (timer) {
       clearInterval(timer)
       this.keepAliveTimers.delete(accountId)
+    }
+  }
+
+  private clearLoginPollTimer(pKey: string): void {
+    const timer = this.loginPollTimers.get(pKey)
+    if (timer) {
+      clearInterval(timer)
+      this.loginPollTimers.delete(pKey)
     }
   }
 
@@ -442,6 +456,7 @@ export class GhostCdpManager {
   private async releaseProfileLock(accountId: string): Promise<void> {
     this.stopNetworkObserver(accountId)
     const pKey = this.getProcessKey(accountId)
+    this.clearLoginPollTimer(pKey)
     const loginProc = this.loginProcesses.get(pKey)
     if (loginProc) {
       this.loginProcesses.delete(pKey)
@@ -800,14 +815,104 @@ export class GhostCdpManager {
     })
     this.emit()
 
+    let pollBusy = false
+    let finishing = false
+    let sawAuthConfirm = 0
+    const pollTimer = setInterval(() => {
+      if (pollBusy || finishing) return
+      if (this.loginProcesses.get(pKey) !== proc || proc.child.exitCode !== null) {
+        this.clearLoginPollTimer(pKey)
+        return
+      }
+      pollBusy = true
+      void (async () => {
+        try {
+          const targets = await listCdpTargets(loginPort)
+          const target = chooseBestCdpTarget(targets, input.targetUrl)
+          if (!target) return
+          const probe = await evalInCdpTarget<{ href: string; hasInput: boolean }>(
+            target.webSocketDebuggerUrl,
+            `({ href: location.href, hasInput: Boolean(document.querySelector('textarea, [role="textbox"], [contenteditable]:not([contenteditable="false"])')) })`,
+            2500
+          ).catch(() => null)
+          const href = probe?.href || target.url
+          const cookies = await getCdpCookies(target.webSocketDebuggerUrl, 3000).catch(
+            () => [] as CdpCookieParam[]
+          )
+          const complete = isLoginCompleteOnTarget({
+            currentUrl: href,
+            targetUrl: input.targetUrl,
+            cookies,
+            hasInput: Boolean(probe?.hasInput)
+          })
+          if (!complete) {
+            sawAuthConfirm = 0
+            return
+          }
+          sawAuthConfirm += 1
+          // Wait for one confirm tick so SSO redirect hops and final session cookies settle.
+          if (sawAuthConfirm < 2) return
+
+          finishing = true
+          this.clearLoginPollTimer(pKey)
+          await sleep(600)
+          const finalCookies = await getCdpCookies(target.webSocketDebuggerUrl, 4000).catch(
+            () => cookies
+          )
+
+          if (this.loginProcesses.get(pKey) === proc) {
+            this.loginProcesses.delete(pKey)
+          }
+          await this.stopChildAndWait(proc.child)
+
+          if (finalCookies.length > 0 && this.onCookiesCaptured) {
+            await Promise.resolve(this.onCookiesCaptured(input, finalCookies, true)).catch(() => {})
+          }
+
+          if (isPlaygroundAdapter(input.adapterId)) {
+            void this.syncTab(input, { syncElectronCookies: false }).catch(() => {})
+          } else {
+            this.registry.patch(input.accountId, {
+              state: 'stopped',
+              port: undefined,
+              wsUrl: undefined,
+              lastSyncedAt: new Date().toISOString(),
+              syncedCookieCount: finalCookies.length,
+              errorMessage: undefined
+            })
+            this.emit()
+          }
+        } catch {
+          // Ignore transient CDP polling errors while Chrome is booting or navigating.
+        } finally {
+          pollBusy = false
+        }
+      })()
+    }, LOGIN_POLL_INTERVAL_MS)
+    pollTimer.unref()
+    this.clearLoginPollTimer(pKey)
+    this.loginPollTimers.set(pKey, pollTimer)
+
     child.once('exit', () => {
+      this.clearLoginPollTimer(pKey)
       const current = this.loginProcesses.get(pKey)
       if (current !== proc) return
       this.loginProcesses.delete(pKey)
-      void this.syncTab(input, { syncElectronCookies: false }).catch(() => {})
+      if (isPlaygroundAdapter(input.adapterId)) {
+        void this.syncTab(input, { syncElectronCookies: false }).catch(() => {})
+      } else {
+        this.registry.patch(input.accountId, {
+          state: 'stopped',
+          port: undefined,
+          wsUrl: undefined,
+          errorMessage: undefined
+        })
+        this.emit()
+      }
     })
 
     child.once('error', (err) => {
+      this.clearLoginPollTimer(pKey)
       const current = this.loginProcesses.get(pKey)
       if (current !== proc) return
       this.loginProcesses.delete(pKey)
@@ -1079,6 +1184,10 @@ export class GhostCdpManager {
       clearInterval(timer)
     }
     this.keepAliveTimers.clear()
+    for (const timer of this.loginPollTimers.values()) {
+      clearInterval(timer)
+    }
+    this.loginPollTimers.clear()
     this.activeOps.clear()
     this.interactiveOps.clear()
     for (const loginProc of this.loginProcesses.values()) {

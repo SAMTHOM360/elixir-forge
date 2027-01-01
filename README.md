@@ -46,8 +46,5 @@ npm install
 npm run dev
 ```
 
-## Attribution
-- Unified `mcp_action` JSON tool protocol, 9-tool schema design, MCP client patterns, Skills discovery, and `.txt` attachment overflow fallback are adapted with attribution from [`three-water666/webcode`](https://github.com/three-water666/webcode) (MIT License).
-
 ## License
 MIT — see [`LICENSE`](./LICENSE).

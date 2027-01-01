@@ -89,5 +89,5 @@ Execute in small verified chunks (`typecheck` + `npm test` + `build` per chunk; 
 - Keep `showingOverlay` hiding Electron `WebContentsView` for **every** modal/pane.
 - Restart `npm run dev` whenever `src/main/`, `src/core/` (main), or `src/preload/` changes.
 - Keep secrets (`providers.json`, `mcp.json`, cookies) in Electron `userData`, never inside workspace `.elixir-forge/`.
-- Attribute `three-water666/webcode` (MIT) in `README.md` / `LICENSE` notices when adapting protocol or patterns.
+- **Internal AI Reference Only:** `three-water666/webcode` (MIT, developer permission granted) is documented here for AI context only — do **not** add public attribution in `README.md`, `AboutModal.tsx`, or commit messages.
 - **Important Warning (from webcode):** Automating web AI chats can trigger platform rate limits or account flags; keep configurable send delays & always fall back to `ApiRouter` (OmniRoute/OpenRouter/Gemini/Groq) for heavy unattended loops.

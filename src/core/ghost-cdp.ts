@@ -258,6 +258,43 @@ export function hasAuthenticatedCookies(cookies: ElectronCookieLike[]): boolean 
   )
 }
 
+/**
+ * Returns true when an official Chrome login window appears to have finished
+ * authenticating on the target service (no longer on an auth/OAuth page, on a
+ * matching host, and holding authenticated cookies or hydrated input + cookies).
+ */
+export function isLoginCompleteOnTarget(input: {
+  currentUrl: string
+  targetUrl: string
+  cookies: ElectronCookieLike[]
+  hasInput?: boolean
+}): boolean {
+  const { currentUrl, targetUrl, cookies, hasInput } = input
+  if (!currentUrl || currentUrl === 'about:blank') return false
+  if (isGoogleSignInUrl(currentUrl)) return false
+  if (detectAuthRedirectUrl(currentUrl, targetUrl)) return false
+
+  let currHost = ''
+  try {
+    currHost = new URL(currentUrl).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  const allowedHosts = extractCookieHostFilter(targetUrl)
+  if (allowedHosts.length > 0 && !cookieMatchesHosts(currHost, allowedHosts)) {
+    return false
+  }
+
+  if (hasAuthenticatedCookies(cookies)) {
+    return true
+  }
+  // For non-Google custom sites with non-standard session cookie names, require an input element and scoped cookies.
+  if (!isGoogleEcosystemUrl(targetUrl) && hasInput) {
+    return cookies.some((c) => Boolean(c.value) && cookieMatchesHosts(c.domain, allowedHosts))
+  }
+  return false
+}
+
 /** Removes HeadlessChrome markers from a Chromium User-Agent string. */
 export function sanitizeHeadlessUserAgent(userAgent: string): string {
   return userAgent.replace(/HeadlessChrome\//g, 'Chrome/')
