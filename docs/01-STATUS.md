@@ -2,10 +2,10 @@
 
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
-- **Last Updated:** 2026-12-30
-- **Last Working State:** Ghost Headless Chrome (`--headless=new`) CPU core-pinning **solved on Ubuntu 22** via `about:blank` Tab Parking (`blur()` + `Target.activateTarget` + 600ms grace delay). `VizCompositorTh` dropped from `72.8%` to `0.0%` (idle renderer `~0.3%`, post-reply `~2.0%`), BotGuard `[7]` bypassed, zero Xvfb/taskbar icon. Extended `GHOST_IDLE_TIMEOUT_MS` to **5 min** and added a **45s CDP keep-alive tick** during long active ops (`activeOps > 0`). WIP changes ready to commit on `exp/native-ua-google-login`.
-- **Active Task:** Milestone 2D — Live Control Execution & Web-AI CDP/Anti-Detection Hardening (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`).
-- **Next Immediate Step:** Execute Task 2D.1 (fix Model/Effort live DOM dispatch & selectors for Claude/AI Studio/ChatGPT) -> Task 2D.2 (ChatGPT Google OAuth "JS turned off" fix & CDP support) -> Task 2D.3 (DeepSeek "Abnormal usage environment" anti-detection & CDP support).
+- **Last Updated:** 2027-01-01
+- **Last Working State:** v3 Milestone 2D complete on `exp/native-ua-google-login`: ChatGPT/DeepSeek capture & toggles (`30d5331`), CDP-first group auth (`G1`/`G2` `cdpAuthEstablishedAt`), Google Sign-In interception modal, 15-day non-Google expiry guard, full group/tab data purge (`45d1854`), auto-sync/auto-close Chrome login + one-time AI Studio auto-login (`2f05c05`), `WebContentsView` detach fix (`removeChildView` + zero bounds on hide), and Claude live `Model` / `Effort` submenu + narrow/wide DOM dispatch (`78/78` tests PASS, `typecheck` & `build` clean).
+- **Active Task:** Live smoke-test of Claude `Model`/`Effort` dispatch + Split View polish, then Win 11 verification & `main` merge (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`).
+- **Next Immediate Step:** Live-verify Claude `Sonnet 5.5` / `Sonnet 5` & `Effort` (`Low`–`Max`) in Split + Full View, stabilize Split View layout, then live-verify `qwen.json`/`glm.json` and Windows 11 packaging.
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable

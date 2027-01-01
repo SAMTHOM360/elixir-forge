@@ -12,6 +12,17 @@
 
 ---
 
+### 2027-01-01 | Gemini | Section(s): 01, 04, v3 Milestone 2D.1 (CDP-First Group Auth, Auto-Login/Sync, Full Purge & Claude Model/Effort Fix)
+- **Files:** `src/core/{account-profiles,ghost-cdp,dom-scripts}.ts`, `src/main/tabs/{tab-manager,ghost-cdp-manager}.ts`, `src/main/ipc/tabs.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/{App,hooks/useBridgeTabs}.ts`, `src/renderer/src/components/{ProvidersDropdown,WebTabsPane,ProfileManagerModal,AboutModal}.tsx`, `adapters/claude.json`, `tests/{ghost-cdp,account-profiles}.test.ts`, `README.md`, `docs/*`
+- **Summary:**
+  - Implemented **CDP-first group auth** (`AccountProfileRecord.cdpAuthEstablishedAt`), strict `CDP → Electron` cookie jump + sibling tab reload, **Google Sign-In interception** confirmation modal (`isGoogleSignInUrl`), **15-day non-Google session expiry guard** (`isSessionExpiryWarningDue`), and moved tab edit actions into `ProvidersDropdown`.
+  - Fixed Linux/Electron `WebContentsView` modal overlap by detaching (`removeChildView`) + zeroing bounds when hidden in `TabManager.syncViewportAttachment()`, and made **Delete Group** / **Delete Tab** purge associated `Partitions/`, `chrome-ghost-profiles/`, and `engine-controls.json` data.
+  - Added **auto-sync / auto-close** polling (`isLoginCompleteOnTarget`) in `GhostCdpManager.launchLoginWindow()` and one-time auto-login/sync on selecting AI Studio tabs (staying manual after 5m idle sleep).
+  - Fixed **Claude live Model/Effort DOM dispatch (2D.1)** across wide hover submenus (`More models`, `Effort`) and narrow inline Radix menus (`menuitemradio`, `triggerHover`, `Sonnet 5` vs `Sonnet 5.6` boundary matching).
+- **Cross-Deps Impacted:** `04-web-tab-bridge` (`AccountProfileDto.cdpAuthEstablishedAt`, `GoogleLoginInterceptDto`, `tabs:dismiss-session-warning`, `tabs:google-login-intercepted`, `tabs:continue-google-login`) -> updated `docs/03-DEPENDENCIES.md`.
+- **Verified:** Ubuntu 22 [~] (Code/build verified; Claude Model/Effort & auto-login ready for live restart test) | Win 11 [ ] | Unit Tests/Typecheck [x] (`npm run typecheck`, `npm test` 78/78 PASS, `npm run build` clean)
+- **Next Step:** Live-verify Claude `Model`/`Effort` in `npm run dev`, stabilize Split View layout, then run Win 11 smoke tests and merge `exp/native-ua-google-login` -> `main`.
+
 ### 2026-12-31 | Gemini (via webcode) | Section(s): 01, 04, v3 Milestone 2D.2 & 2D.3 (ChatGPT & DeepSeek Live Capture + Controls)
 - **Files:** `adapters/{chatgpt,deepseek}.json`, `src/core/{adapter-loader,dom-scripts}.ts`, `src/main/tabs/{bridge-runner,tab-manager}.ts`, `src/renderer/src/components/UnifiedChatPane.tsx`, `src/shared/ipc.ts`, `docs/CHANGELOG-AI.md`
 - **Summary:**

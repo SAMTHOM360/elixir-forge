@@ -830,16 +830,60 @@ async function browserApplyEngineControls(cfg: {
     const needle = targetText.trim().toLowerCase()
     if (!needle) return null
     const items = findAll(selectorList)
-    const ordered = [...items.filter(isVisible), ...items.filter((el) => !isVisible(el))]
+    const visibleItems = items.filter(isVisible)
+    const ordered = visibleItems.length > 0 ? visibleItems : items
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const boundaryRe = new RegExp(`(?:^|[^a-z0-9.])${escaped}(?:$|[^a-z0-9.])`)
+    let firstLineMatch: DomElementLike | null = null
+    let boundaryMatch: DomElementLike | null = null
     let partial: DomElementLike | null = null
     for (const item of ordered) {
       const rawText = (item as unknown as { innerText?: string }).innerText || item.textContent || ''
-      const text = rawText.trim().toLowerCase()
+      const text = rawText.replace(/\s+/g, ' ').trim().toLowerCase()
       if (!text) continue
       if (text === needle) return item
+      const firstLine = rawText
+        .split(/\r?\n/)
+        .map((l) => l.replace(/\s+/g, ' ').trim().toLowerCase())
+        .find(Boolean) || ''
+      if (firstLine === needle && !firstLineMatch) firstLineMatch = item
+      if (!boundaryMatch && boundaryRe.test(text)) boundaryMatch = item
       if (!partial && text.includes(needle)) partial = item
     }
-    return partial
+    return firstLineMatch ?? boundaryMatch ?? partial
+  }
+
+  const triggerHover = (el: DomElementLike): void => {
+    try {
+      el.focus?.()
+    } catch {
+      // Ignore.
+    }
+    const gRec = g as unknown as Record<string, unknown>
+    const rect = (el.getBoundingClientRect?.() ?? { width: 10, height: 10 }) as {
+      left?: number
+      top?: number
+      width: number
+      height: number
+    }
+    const clientX = Math.round((rect.left ?? 0) + Math.max(1, rect.width / 2))
+    const clientY = Math.round((rect.top ?? 0) + Math.max(1, rect.height / 2))
+    const dispatchPtr = (CtorName: string, evType: string, bubbles: boolean) => {
+      const Ctor = gRec[CtorName] as
+        | (new (type: string, init?: Record<string, unknown>) => Event)
+        | undefined
+      if (typeof Ctor === 'function') {
+        el.dispatchEvent?.(
+          new Ctor(evType, { bubbles, cancelable: true, composed: true, clientX, clientY })
+        )
+      }
+    }
+    dispatchPtr('PointerEvent', 'pointerover', true)
+    dispatchPtr('PointerEvent', 'pointerenter', false)
+    dispatchPtr('MouseEvent', 'mouseover', true)
+    dispatchPtr('MouseEvent', 'mouseenter', false)
+    dispatchPtr('PointerEvent', 'pointermove', true)
+    dispatchPtr('MouseEvent', 'mousemove', true)
   }
 
   const triggerClick = (el: DomElementLike): void => {
@@ -916,14 +960,62 @@ async function browserApplyEngineControls(cfg: {
   const sels = cfg.controls.selectors || {}
   const values = cfg.values || {}
 
+  const findModelTrigger = (): DomElementLike | null => {
+    const direct = findFirst(sels.modelTrigger)
+    if (direct && isVisible(direct)) return direct
+    const knownNames = (cfg.controls.models || [])
+      .map((m) => (m.matchText || m.label || '').trim().toLowerCase())
+      .filter(Boolean)
+    for (const root of collectRoots()) {
+      const buttons = Array.from(root.querySelectorAll('button, [role="button"]'))
+      for (const btn of buttons) {
+        if (!isVisible(btn)) continue
+        const txt = ((btn as unknown as { innerText?: string }).innerText || btn.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase()
+        if (!txt || txt.length > 60) continue
+        if (knownNames.some((n) => txt.includes(n))) return btn
+      }
+    }
+    return direct
+  }
+
+  const pickWithSubmenu = async (
+    trigger: DomElementLike,
+    optionSelector: string | undefined,
+    targetText: string,
+    submenuLabels: string[]
+  ): Promise<DomElementLike | null> => {
+    const direct = await openAndPickOption(trigger, optionSelector, targetText)
+    if (direct) return direct
+    for (const subLabel of submenuLabels) {
+      const subItem = pickOptionByText(optionSelector, subLabel)
+      if (!subItem) continue
+      triggerHover(subItem)
+      for (let i = 0; i < 4; i += 1) {
+        await new Promise((r) => setTimeout(r, 120))
+        const found = pickOptionByText(optionSelector, targetText)
+        if (found) return found
+      }
+      triggerClick(subItem)
+      for (let i = 0; i < 4; i += 1) {
+        await new Promise((r) => setTimeout(r, 120))
+        const found = pickOptionByText(optionSelector, targetText)
+        if (found) return found
+      }
+    }
+    return null
+  }
+
   if (values.model) {
     const preset = (cfg.controls.models || []).find(
       (m) => m.id === values.model || m.label === values.model
     )
     const matchText = preset?.matchText || preset?.label || values.model
-    const trigger = findFirst(sels.modelTrigger)
+    const trigger = findModelTrigger()
     if (trigger) {
-      const opt = await openAndPickOption(trigger, sels.modelOption, matchText)
+      const opt = await pickWithSubmenu(trigger, sels.modelOption, matchText, ['More models'])
       if (opt) {
         triggerClick(opt)
         applied.push(`model:${matchText}`)
@@ -1055,9 +1147,9 @@ async function browserApplyEngineControls(cfg: {
       skipped.push('thinking-toggle-not-found')
     }
   } else if (cfg.controls.thinkingMode === 'levels' && values.thinkingLevel) {
-    const trigger = findFirst(sels.thinkingTrigger)
-    if (trigger) {
-      const opt = await openAndPickOption(trigger, sels.thinkingOption, values.thinkingLevel)
+    const directTrigger = findFirst(sels.thinkingTrigger)
+    if (directTrigger) {
+      const opt = await openAndPickOption(directTrigger, sels.thinkingOption, values.thinkingLevel)
       if (opt) {
         triggerClick(opt)
         applied.push(`thinkingLevel:${values.thinkingLevel}`)
@@ -1066,7 +1158,25 @@ async function browserApplyEngineControls(cfg: {
         skipped.push(`thinking-option-not-found:${values.thinkingLevel}`)
       }
     } else {
-      skipped.push('thinking-trigger-not-found')
+      const modelTrigger = findModelTrigger()
+      if (modelTrigger) {
+        const effortLabel = cfg.controls.thinkingLabel || 'Effort'
+        const opt = await pickWithSubmenu(
+          modelTrigger,
+          sels.thinkingOption || sels.modelOption,
+          values.thinkingLevel,
+          [effortLabel, 'Effort', 'Thinking']
+        )
+        if (opt) {
+          triggerClick(opt)
+          applied.push(`thinkingLevel:${values.thinkingLevel}`)
+          await new Promise((r) => setTimeout(r, 120))
+        } else {
+          skipped.push(`thinking-option-not-found:${values.thinkingLevel}`)
+        }
+      } else {
+        skipped.push('thinking-trigger-not-found')
+      }
     }
   }
 
