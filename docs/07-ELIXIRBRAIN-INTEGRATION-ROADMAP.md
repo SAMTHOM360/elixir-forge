@@ -10,11 +10,11 @@
 ---
 
 ## Live Progress Tracker
-- **Current Step:** `[ ]` **Step 2.1 — Universal SHA-256 + AST `symbolSha256` Freshness Instrumentation**
+- **Current Step:** `[ ]` **Step 2.2 — Unified Cross-Engine Canonical Turn Persistence & UI Hydration**
 - **Target Branch:** `unified-memory-harness` (in real git-rooted `elixir-forge`)
 - **Overall Sequence:**
   - **Phase 1 (Foundation):** `[x] 1.1 Package & WASM` -> `[x] 1.2 BrainManager & Auto-Migration` -> `[x] 1.3 IPC & MemoryStore Bridge`
-  - **Phase 2 (Memory & Freshness):** `[ ] 2.1 Universal SHA-256 + symbolSha256 Freshness` -> `[ ] 2.2 Unified Cross-Engine Canonical History`
+  - **Phase 2 (Memory & Freshness):** `[x] 2.1 Universal SHA-256 + symbolSha256 Freshness` -> `[ ] 2.2 Unified Cross-Engine Canonical History`
   - **Phase 3 (Intelligence & Compiler):** `[ ] 3.1 ContextCompiler + WASM RepoMap` -> `[ ] 3.2 Vendor Adapters + Handoff v2` -> `[ ] 3.3 Built-in Brain Tools`
   - **Phase 4 (Powerful UI):** `[ ] 4.1 Compact Cognitive Summary Widget` -> `[ ] 4.2 BrainInspectorModal (DAG, Ledger, Freshness, Timeline)`
   - **Phase 5 (Worktree Swarm):** `[ ] 5.1 Swarm Backend & Staging/Checkpoint Merge` -> `[ ] 5.2 SwarmInspectorModal & Worker Dispatch`
@@ -135,14 +135,15 @@ Electron Main Process (Node 22)
 
 ### Phase 2 — Automatic Disk Freshness & Cross-Engine Canonical Turn Memory
 
-- [ ] **Step 2.1 — Universal SHA-256 + AST `symbolSha256` Freshness Instrumentation**
+- [x] **Step 2.1 — Universal SHA-256 + AST `symbolSha256` Freshness Instrumentation**
   - **Goal:** Automatically track file hashes & exported symbol hashes on every read, edit, staging accept, editor save, and checkpoint rollback.
-  - **Files:** `src/main/ipc/workspace.ts`, `src/main/ipc/staging.ts`, `src/core/tool-registry.ts`, `src/main/tool-runtime.ts`, `src/main/tabs/bridge-runner.ts`, `tests/tool-engine.test.ts`, `tests/staging-diff.test.ts`.
-  - **Key Details:**
-    - Call `markFileRead(..., { includeSymbolHash: true })` on `WORKSPACE_READ_FILE`, `WORKSPACE_BUILD_CONTEXT`, and `ToolRegistry` `read_file`.
-    - Call `markFileEdited(..., 'ai' | 'user', { includeSymbolHash: true })` on `STAGING_ACCEPT`, `auto-apply-checkpoint`, and `CHECKPOINT_RESTORE` (handling deleted/removed files via `forgetFile`).
-    - Expose live `checkAllFreshness()` / `getStaleAlerts()` via IPC.
-  - **Verify:** `npm run typecheck && npm test && npm run build`.
+  - **Completed Files:** `src/core/memory-store.ts`, `src/core/tool-registry.ts`, `src/main/ipc/workspace.ts`, `src/main/ipc/staging.ts`, `src/main/tool-runtime.ts`, `src/main/tabs/bridge-runner.ts`, `tests/tool-engine.test.ts`, `tests/staging-diff.test.ts`.
+  - **Key Details Verified:**
+    - Instrumented `WORKSPACE_READ_FILE` and `WORKSPACE_BUILD_CONTEXT` (`src/main/ipc/workspace.ts`) plus `BridgeRunner.sendPrompt` context injections (`src/main/tabs/bridge-runner.ts`) to call `markFileRead(..., { includeSymbolHash: true })` for non-sensitive workspace files.
+    - Added `onFileRead` / `onFileEdited` hooks on `ToolExecutionContext` (`src/core/tool-registry.ts`) wired to `recordBrainFileRead` / `recordBrainFileEdited` (`src/main/tool-runtime.ts`, `src/main/tabs/bridge-runner.ts`) and defaulted `BrainMemoryStore.recordFiles` (`src/core/memory-store.ts`) to `{ includeSymbolHash: true }` with `skipBrainFreshness` deduplication so `ToolRegistry` `read_file` and `auto-apply-checkpoint` track SHA-256 + AST `symbolSha256` without duplicate calls.
+    - Added `syncStagingAcceptFreshness()` and `syncCheckpointRestoreFreshness()` (`src/core/memory-store.ts`), wired into `STAGING_ACCEPT` (`'editor'` -> `'user'`, AI edits -> `'ai'`, `'delete'` -> `forgetFile()`) and `CHECKPOINT_RESTORE` (restored -> `markFileEdited(..., 'user', { includeSymbolHash: true })`, removed -> `forgetFile()`) in `src/main/ipc/staging.ts`; live `checkAllFreshness()` / `getStaleAlerts()` exposed via `BRAIN_CHECK_FRESHNESS` / `BRAIN_GET_STALE_ALERTS`.
+    - Added freshness & `symbolSha256` tests in `tests/tool-engine.test.ts` and `tests/staging-diff.test.ts`.
+  - **Verified:** `npm run typecheck` (0 errors), `npm test` + `node --test` (Forge **86/86 PASS** across 33 suites + Brain **30/30 PASS** across 14 suites = **116/116**), `npm run build` clean (Ubuntu 22.04 / Node `v22.22.0`).
 
 - [ ] **Step 2.2 — Unified Cross-Engine Canonical Turn Persistence & UI Hydration**
   - **Goal:** Persist every user/assistant/tool turn across Web-AI, Ghost/CDP Playgrounds, and API Agents into `CanonicalEventLog` and restore Unified Chat across restarts.

@@ -33,6 +33,8 @@ export interface ToolExecutionContext {
   memory?: MemoryStore
   onStagedPaths?: (paths: string[]) => void
   onAppliedPaths?: (paths: string[]) => void
+  onFileRead?: (relPath: string) => Promise<void> | void
+  onFileEdited?: (relPath: string, editor: 'ai' | 'user') => Promise<void> | void
   resolveVirtualFile?: (virtualPath: string) => Promise<string | null>
   executeCommand?: (input: {
     command: string
@@ -178,6 +180,19 @@ async function applyOrStageWrite(
     }
     const accepted = await ctx.staging.accept(rootDir, [staged.id], ctx.checkpoints)
     ctx.onAppliedPaths?.(accepted.applied)
+    if (ctx.onFileEdited) {
+      await Promise.resolve(ctx.onFileEdited(relPath, 'ai')).catch(() => {})
+      await ctx.memory
+        ?.recordFiles(rootDir, 'touched', [relPath], ctx.source, { skipBrainFreshness: true })
+        .catch(() => {})
+    } else {
+      await ctx.memory
+        ?.recordFiles(rootDir, 'touched', [relPath], ctx.source, {
+          editor: 'ai',
+          includeSymbolHash: true
+        })
+        .catch(() => {})
+    }
     await ctx.memory
       ?.appendEvent(rootDir, {
         kind: 'accept',
@@ -328,7 +343,20 @@ export class ToolRegistry {
           ? picked.map((l, idx) => `${sliceStart + idx}: ${l}`).join('\n')
           : picked.join('\n')
 
-        await ctx.memory?.recordFiles(rootDir, 'recent', [file.relPath], ctx.source).catch(() => {})
+        if (ctx.onFileRead) {
+          await Promise.resolve(ctx.onFileRead(file.relPath)).catch(() => {})
+          await ctx.memory
+            ?.recordFiles(rootDir, 'recent', [file.relPath], ctx.source, {
+              skipBrainFreshness: true
+            })
+            .catch(() => {})
+        } else {
+          await ctx.memory
+            ?.recordFiles(rootDir, 'recent', [file.relPath], ctx.source, {
+              includeSymbolHash: true
+            })
+            .catch(() => {})
+        }
         await ctx.memory
           ?.appendEvent(rootDir, {
             kind: 'read',

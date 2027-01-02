@@ -12,6 +12,16 @@
 
 ---
 
+### 2027-01-02 | Gemini (via webcode) | Section(s): 05, 02, 03, v2.1 (ElixirBrain Integration Step 2.1)
+- **Files:** `src/core/{memory-store,tool-registry}.ts`, `src/main/{tool-runtime,tabs/bridge-runner}.ts`, `src/main/ipc/{workspace,staging}.ts`, `tests/{tool-engine,staging-diff}.test.ts`, `docs/{01-STATUS,03-DEPENDENCIES,07-ELIXIRBRAIN-INTEGRATION-ROADMAP,CHANGELOG-AI}.md`
+- **Summary:**
+  - Instrumented `WORKSPACE_READ_FILE`, `WORKSPACE_BUILD_CONTEXT` (`src/main/ipc/workspace.ts`), and `BridgeRunner.sendPrompt` context injections (`src/main/tabs/bridge-runner.ts`) to record SHA-256 + AST `symbolSha256` via `markFileRead(..., { includeSymbolHash: true })` for non-sensitive files.
+  - Added `onFileRead` / `onFileEdited` callbacks on `ToolExecutionContext` (`src/core/tool-registry.ts`), exported `recordBrainFileRead()` / `recordBrainFileEdited()` (`src/main/tool-runtime.ts`), and defaulted `BrainMemoryStore.recordFiles` (`src/core/memory-store.ts`) to `{ includeSymbolHash: true }` with `skipBrainFreshness` deduplication across `read_file` and `auto-apply-checkpoint`.
+  - Added `syncStagingAcceptFreshness()` and `syncCheckpointRestoreFreshness()` (`src/core/memory-store.ts`), wired into `STAGING_ACCEPT` (`editor` -> `'user'`, AI -> `'ai'`, `delete` -> `forgetFile()`) and `CHECKPOINT_RESTORE` (restored -> `'user'`, removed -> `forgetFile()`) in `src/main/ipc/staging.ts`, and added unit tests in `tests/tool-engine.test.ts` & `tests/staging-diff.test.ts`.
+- **Cross-Deps Impacted:** `05-memory-handoff` (`RecordFilesOptions`, `syncStagingAcceptFreshness`, `syncCheckpointRestoreFreshness`), `v2.1-tool-engine` (`ToolExecutionContext` freshness hooks, `recordBrainFileRead`/`Edited`) -> updated `docs/03-DEPENDENCIES.md`.
+- **Verified:** Ubuntu 22 [x] (`npm run typecheck`, `npm test` + `node --test` **86/86** Forge + **30/30** Brain = **116/116**, `npm run build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Execute **Step 2.2** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (unified cross-engine canonical turn persistence & `unifiedMessages` UI hydration).
+
 ### 2027-01-02 | Gemini (via webcode) | Section(s): 05 (ElixirBrain Integration Step 1.3)
 - **Files:** `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/memory.ts`, `src/core/memory-store.ts`, `tests/memory-handoff.test.ts`, `docs/{01-STATUS,03-DEPENDENCIES,07-ELIXIRBRAIN-INTEGRATION-ROADMAP,CHANGELOG-AI}.md`
 - **Summary:**

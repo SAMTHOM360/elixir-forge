@@ -1,5 +1,10 @@
 import { ipcMain } from 'electron'
 import { CheckpointStore } from '@core/checkpoints'
+import {
+  syncCheckpointRestoreFreshness,
+  syncStagingAcceptFreshness,
+  type StagingAcceptFreshnessItem
+} from '@core/memory-store'
 import { StagingQueue, type PendingEdit } from '@core/staging-queue'
 import {
   IPC_CHANNELS,
@@ -9,6 +14,7 @@ import {
   type RestoreCheckpointResultDto,
   type StageEditInput
 } from '@shared/ipc'
+import { getActiveBrain } from '../brain-manager'
 import { getSharedMemoryStore } from './memory'
 import { getActiveWorkspaceRoot } from './workspace'
 
@@ -94,9 +100,29 @@ export function registerStagingIpcHandlers(): void {
     IPC_CHANNELS.STAGING_ACCEPT,
     async (_event, ids: string[]): Promise<AcceptEditsResultDto> => {
       const root = requireRoot()
+      const idSet = new Set(ids)
+      const pending = await queue.list(root)
+      const metaByPath = new Map<string, StagingAcceptFreshnessItem>()
+      for (const edit of pending) {
+        if (idSet.has(edit.id)) {
+          metaByPath.set(edit.relPath, { kind: edit.kind, source: edit.source })
+        }
+      }
+
       const res = await queue.accept(root, ids, checkpoints)
+      const brain = getActiveBrain()
+      const brainReady = Boolean(brain?.isOpen() && brain.workspaceRoot === root)
+      if (brain && brainReady) {
+        await syncStagingAcceptFreshness(brain, res.applied, metaByPath)
+      }
+
       const mem = getSharedMemoryStore()
-      await mem.recordFiles(root, 'touched', res.applied).catch(() => {})
+      await mem
+        .recordFiles(root, 'touched', res.applied, undefined, {
+          skipBrainFreshness: brainReady,
+          includeSymbolHash: true
+        })
+        .catch(() => {})
       await mem
         .appendEvent(root, {
           kind: 'accept',
@@ -118,6 +144,10 @@ export function registerStagingIpcHandlers(): void {
     async (_event, checkpointId: string): Promise<RestoreCheckpointResultDto> => {
       const root = requireRoot()
       const res = await checkpoints.restore(root, checkpointId)
+      const brain = getActiveBrain()
+      if (brain?.isOpen() && brain.workspaceRoot === root) {
+        await syncCheckpointRestoreFreshness(brain, res.restored, res.removed)
+      }
       const files = [...res.restored, ...res.removed]
       await getSharedMemoryStore()
         .appendEvent(root, {

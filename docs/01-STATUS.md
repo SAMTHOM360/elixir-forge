@@ -3,9 +3,9 @@
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2027-01-02
-- **Last Working State:** `ElixirBrain` integration **Step 1.3 complete** (Phase 1 Foundation complete) on `unified-memory-harness`: typed `BRAIN_*` IPC channels/DTOs + `onBrainEvent` exposed in `src/shared/ipc.ts`, `src/preload/index.ts`, and `src/main/ipc/memory.ts`; `src/core/memory-store.ts` refactored to `BrainMemoryStore` writing solely to `.elixir-brain/` and sharing `BrainManager`'s live `ElixirBrain` singleton via `getSharedMemoryStore()` (**84/84** Forge + **30/30** Brain = **114/114** PASS, `typecheck` & `build` clean).
+- **Last Working State:** `ElixirBrain` integration **Step 2.1 complete** on `unified-memory-harness`: universal SHA-256 + AST `symbolSha256` freshness instrumentation wired into `WORKSPACE_READ_FILE`, `WORKSPACE_BUILD_CONTEXT`, `BridgeRunner` context reads, `ToolRegistry` (`read_file` & `auto-apply-checkpoint`), `STAGING_ACCEPT` (`ai`/`user`/`delete` -> `forgetFile`), and `CHECKPOINT_RESTORE` (**86/86** Forge + **30/30** Brain = **116/116** PASS, `typecheck` & `build` clean).
 - **Active Task (Priority #1):** Complete standalone integration of `ElixirBrain` into `ElixirForge` on `unified-memory-harness`, replacing soft-launched `JsonFileMemoryStore` (`docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`).
-- **Next Immediate Step:** Execute **Step 2.1** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (universal SHA-256 + AST `symbolSha256` freshness instrumentation across `workspace.ts`, `staging.ts`, `tool-registry.ts`, `tool-runtime.ts`, and `bridge-runner.ts`).
+- **Next Immediate Step:** Execute **Step 2.2** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (unified cross-engine canonical turn persistence across Web-AI, Ghost/CDP Playgrounds, and API Agents + `unifiedMessages` UI hydration from `CanonicalEventLog`).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -16,7 +16,7 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[x]` | P2 | GUI Verified (Claude+AI Studio) | - | Gemini |
-| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md` -> `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`) | `[~]` | P3 / Brain Revamp | Steps 1.1–1.3 OK (`114/114` tests) | - | Gemini |
+| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md` -> `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`) | `[~]` | P3 / Brain Revamp | Steps 1.1–2.1 OK (`116/116` tests) | - | Gemini |
 | 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[x]` | P4 | Tests+Build OK (4.1+4.2) | - | Gemini |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[x]` | P1/P4 | Tests+Build OK | - | Gemini |
 | 08 | Packaging & CI (`docs/sections/08-packaging-ci.md`) | `[~]` | P2/P4 | Config+CI Ready | Config+CI Ready | Gemini |

@@ -45,6 +45,8 @@ import {
   getEditExecutionMode,
   getSharedToolRegistry,
   manageTerminalSession,
+  recordBrainFileEdited,
+  recordBrainFileRead,
   runSafeWorkspaceCommand,
   runTerminalSessionCommand
 } from '../tool-runtime'
@@ -256,6 +258,7 @@ export class BridgeRunner {
                 ? ` (${sliced.ranges.map((r) => `L${r.start}-${r.end}`).join(', ')} of ${sliced.totalLines})`
                 : ''
             fileSections.push(`### \`${file.relPath}${rangeLabel}\`\n\`\`${lang}\n${body}\n\`\``)
+            await recordBrainFileRead(root, file.relPath)
           } catch {
             // Skip unreadable files cleanly.
           }
@@ -659,6 +662,8 @@ export class BridgeRunner {
         resolveVirtualFile: async (vp) => resolveBuiltinSkillFile(vp),
         onStagedPaths: (paths) => stagedPaths.push(...paths),
         onAppliedPaths: (paths) => appliedPaths.push(...paths),
+        onFileRead: (relPath) => recordBrainFileRead(root, relPath),
+        onFileEdited: (relPath, editor) => recordBrainFileEdited(root, relPath, editor),
         executeCommand: root
           ? async (args) => {
               return runSafeWorkspaceCommand(root, args, {

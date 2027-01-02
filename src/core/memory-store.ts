@@ -5,6 +5,7 @@ import {
   atomicWriteJson,
   ElixirBrain,
   readJsonSafe,
+  type FileEditorKind,
   type FreshnessCheckResult,
   type TemporalFact,
   type UnifiedEvent,
@@ -87,6 +88,12 @@ export interface TaskMetaPatch {
   lastSource?: string
 }
 
+export interface RecordFilesOptions {
+  editor?: FileEditorKind
+  includeSymbolHash?: boolean
+  skipBrainFreshness?: boolean
+}
+
 export interface MemoryStore {
   loadState: (rootDir: string) => Promise<TaskState>
   saveState: (rootDir: string, state: TaskState) => Promise<TaskState>
@@ -100,7 +107,8 @@ export interface MemoryStore {
     rootDir: string,
     bucket: 'recent' | 'touched',
     relPaths: string[],
-    source?: string
+    source?: string,
+    options?: RecordFilesOptions
   ) => Promise<TaskState>
   appendEvent: (
     rootDir: string,
@@ -778,7 +786,8 @@ export class BrainMemoryStore implements MemoryStore {
     rootDir: string,
     bucket: 'recent' | 'touched',
     relPaths: string[],
-    source?: string
+    source?: string,
+    options?: RecordFilesOptions
   ): Promise<TaskState> {
     return this.withBrain(rootDir, async (brain) => {
       if (relPaths.length === 0) return this.buildTaskState(brain)
@@ -796,12 +805,16 @@ export class BrainMemoryStore implements MemoryStore {
       }
       if (source) bridge.lastSource = source
 
-      for (const relPath of normalized) {
-        if (!(await isExistingWorkspaceFile(brain.workspaceRoot, relPath))) continue
-        if (bucket === 'recent') {
-          await brain.markFileRead(relPath)
-        } else {
-          await brain.markFileEdited(relPath, 'ai')
+      if (!options?.skipBrainFreshness) {
+        const includeSymbolHash = options?.includeSymbolHash !== false
+        const editor: FileEditorKind = options?.editor ?? 'ai'
+        for (const relPath of normalized) {
+          if (!(await isExistingWorkspaceFile(brain.workspaceRoot, relPath))) continue
+          if (bucket === 'recent') {
+            await brain.markFileRead(relPath, { includeSymbolHash })
+          } else {
+            await brain.markFileEdited(relPath, editor, { includeSymbolHash })
+          }
         }
       }
 
@@ -858,3 +871,51 @@ export class BrainMemoryStore implements MemoryStore {
  * All persistence now flows through BrainMemoryStore into `.elixir-brain/`.
  */
 export class JsonFileMemoryStore extends BrainMemoryStore {}
+
+export interface StagingAcceptFreshnessItem {
+  kind: 'create' | 'modify' | 'delete'
+  source?: string
+}
+
+/**
+ * Synchronizes FileFreshnessIndex (SHA-256 + AST symbolSha256) after StagingQueue.accept(),
+ * mapping `'editor'` saves to `'user'`, AI edits to `'ai'`, and deletions via `forgetFile()`.
+ */
+export async function syncStagingAcceptFreshness(
+  brain: ElixirBrain,
+  appliedPaths: string[],
+  metaByPath: ReadonlyMap<string, StagingAcceptFreshnessItem>
+): Promise<void> {
+  if (!brain.isOpen()) return
+  for (const relPath of appliedPaths) {
+    const meta = metaByPath.get(relPath)
+    const editor: FileEditorKind = meta?.source === 'editor' ? 'user' : 'ai'
+    if (meta?.kind === 'delete' || !(await isExistingWorkspaceFile(brain.workspaceRoot, relPath))) {
+      await brain.forgetFile(relPath).catch(() => {})
+    } else {
+      await brain.markFileEdited(relPath, editor, { includeSymbolHash: true }).catch(() => {})
+    }
+  }
+}
+
+/**
+ * Synchronizes FileFreshnessIndex (SHA-256 + AST symbolSha256) after CheckpointStore.restore(),
+ * re-hashing restored files as `'user'` and forgetting files removed by rollback.
+ */
+export async function syncCheckpointRestoreFreshness(
+  brain: ElixirBrain,
+  restoredPaths: string[],
+  removedPaths: string[]
+): Promise<void> {
+  if (!brain.isOpen()) return
+  for (const relPath of restoredPaths) {
+    if (await isExistingWorkspaceFile(brain.workspaceRoot, relPath)) {
+      await brain.markFileEdited(relPath, 'user', { includeSymbolHash: true }).catch(() => {})
+    } else {
+      await brain.forgetFile(relPath).catch(() => {})
+    }
+  }
+  for (const relPath of removedPaths) {
+    await brain.forgetFile(relPath).catch(() => {})
+  }
+}

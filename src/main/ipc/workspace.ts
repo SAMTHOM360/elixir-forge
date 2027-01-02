@@ -2,6 +2,7 @@ import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { buildFileTree, readTextPreserveEol, sliceContentByLineRanges } from '@core/workspace-jail'
+import { getActiveBrain } from '../brain-manager'
 import {
   IPC_CHANNELS,
   type ContextBundleResult,
@@ -95,7 +96,14 @@ export function registerWorkspaceIpcHandlers(
     IPC_CHANNELS.WORKSPACE_READ_FILE,
     async (_event, relPath: string): Promise<WorkspaceFileResult> => {
       const root = requireActiveRoot()
-      return readTextPreserveEol(root, relPath)
+      const file = await readTextPreserveEol(root, relPath)
+      if (!file.sensitive) {
+        const brain = getActiveBrain()
+        if (brain?.isOpen() && brain.workspaceRoot === root) {
+          await brain.markFileRead(file.relPath, { includeSymbolHash: true }).catch(() => {})
+        }
+      }
+      return file
     }
   )
 
@@ -127,6 +135,8 @@ export function registerWorkspaceIpcHandlers(
 
       const sections: string[] = []
       const includedFiles: string[] = []
+      const includedRelPaths: string[] = []
+      const includedRelSet = new Set<string>()
       const skippedFiles: Array<{ relPath: string; reason: string }> = []
       let totalTokens = 0
 
@@ -148,12 +158,23 @@ export function registerWorkspaceIpcHandlers(
               : ''
           sections.push(`### \`${file.relPath}${rangeLabel}\`\n\`\`${lang}\n${body}\n\`\``)
           includedFiles.push(`${file.relPath}${rangeLabel}`)
+          if (!includedRelSet.has(file.relPath)) {
+            includedRelSet.add(file.relPath)
+            includedRelPaths.push(file.relPath)
+          }
           totalTokens += tokens
         } catch (err: unknown) {
           skippedFiles.push({
             relPath: String(candidate),
             reason: err instanceof Error ? err.message : 'Unreadable file'
           })
+        }
+      }
+
+      const brain = getActiveBrain()
+      if (brain?.isOpen() && brain.workspaceRoot === root && includedRelPaths.length > 0) {
+        for (const rel of includedRelPaths) {
+          await brain.markFileRead(rel, { includeSymbolHash: true }).catch(() => {})
         }
       }
 

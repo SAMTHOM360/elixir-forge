@@ -10,6 +10,7 @@ import { formatMcpResults } from '@core/tool-protocol'
 import { ToolRegistry, type EditExecutionMode } from '@core/tool-registry'
 import { assertInsideJail } from '@core/workspace-jail'
 import { IPC_CHANNELS, type EditExecutionModeDto } from '@shared/ipc'
+import { getActiveBrain } from './brain-manager'
 import { getSharedMemoryStore } from './ipc/memory'
 import { getSharedApprovalStore } from './ipc/terminal'
 import { getActiveWorkspaceRoot } from './ipc/workspace'
@@ -33,6 +34,29 @@ export function getEditExecutionMode(): EditExecutionMode {
 export function setEditExecutionMode(mode: EditExecutionMode): EditExecutionMode {
   editExecutionMode = mode === 'auto-apply-checkpoint' ? 'auto-apply-checkpoint' : 'stage'
   return editExecutionMode
+}
+
+export async function recordBrainFileRead(
+  rootDir: string | null,
+  relPath: string
+): Promise<void> {
+  if (!rootDir) return
+  const brain = getActiveBrain()
+  if (brain?.isOpen() && brain.workspaceRoot === rootDir) {
+    await brain.markFileRead(relPath, { includeSymbolHash: true }).catch(() => {})
+  }
+}
+
+export async function recordBrainFileEdited(
+  rootDir: string | null,
+  relPath: string,
+  editor: 'ai' | 'user' = 'ai'
+): Promise<void> {
+  if (!rootDir) return
+  const brain = getActiveBrain()
+  if (brain?.isOpen() && brain.workspaceRoot === rootDir) {
+    await brain.markFileEdited(relPath, editor, { includeSymbolHash: true }).catch(() => {})
+  }
 }
 
 export interface GuardedRunArgs {
@@ -210,7 +234,9 @@ export function registerToolIpcHandlers(): void {
             },
             {
               rootDir,
-              source: 'McpApproval'
+              source: 'McpApproval',
+              onFileRead: (relPath) => recordBrainFileRead(rootDir, relPath),
+              onFileEdited: (relPath, editor) => recordBrainFileEdited(rootDir, relPath, editor)
             }
           )
           if (rootDir) {

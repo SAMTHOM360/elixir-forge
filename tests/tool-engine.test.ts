@@ -1,11 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { ElixirBrain } from 'elixir-brain'
+import { resolveWasmOptionsFromEnv } from '../src/core/brain-wasm-paths'
 import { CheckpointStore } from '../src/core/checkpoints'
 import { buildInitPrompt } from '../src/core/init-prompt'
-import { JsonFileMemoryStore } from '../src/core/memory-store'
+import { BrainMemoryStore, JsonFileMemoryStore } from '../src/core/memory-store'
 import { StagingQueue } from '../src/core/staging-queue'
 import {
   formatMcpResults,
@@ -250,6 +252,123 @@ describe('ToolRegistry built-in tools & init-prompt', () => {
       assert.match(initText, /"name": "edit_file"/)
       assert.equal(initText.includes('"name": "attach_file"'), false)
     } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('instruments read_file and auto-apply-checkpoint with SHA-256 + AST symbolSha256 freshness', async () => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'elixir-tool-fresh-')))
+    const brain = new ElixirBrain({
+      workspaceRoot: root,
+      wasmOptions: resolveWasmOptionsFromEnv({
+        isPackaged: false,
+        appPath: path.resolve(__dirname),
+        resourcesPath: ''
+      })
+    })
+    try {
+      await mkdir(path.join(root, 'src'), { recursive: true })
+      await writeFile(
+        path.join(root, 'src', 'calc.ts'),
+        'export function add(a: number, b: number): number { return a + b }\n',
+        'utf8'
+      )
+      await brain.open()
+
+      const registry = new ToolRegistry()
+      const staging = new StagingQueue()
+      const checkpoints = new CheckpointStore()
+      const memory = new BrainMemoryStore({
+        resolveBrain: (rootReal) => (rootReal === brain.workspaceRoot ? brain : null)
+      })
+      const hookEvents: string[] = []
+
+      // 1. Default memory-backed path (no explicit callbacks): read_file tracks SHA-256 + symbolSha256
+      const readRes1 = await registry.executeCall(
+        { mcp_action: 'call', name: 'read_file', purpose: 'Read calc', arguments: { path: 'src/calc.ts' } },
+        { rootDir: root, source: 'unit-test', staging, checkpoints, memory }
+      )
+      assert.equal(readRes1.status, 'success')
+      const fresh1 = await brain.checkFileFreshness('src/calc.ts')
+      assert.equal(fresh1.status, 'fresh')
+      assert.ok(fresh1.indexedSha256)
+      assert.ok(fresh1.symbolSha256)
+
+      // 2. Comment-only external edit triggers stale, while re-read preserves symbolSha256
+      await writeFile(
+        path.join(root, 'src', 'calc.ts'),
+        '// comment\nexport function add(a: number, b: number): number { return a + b }\n',
+        'utf8'
+      )
+      assert.equal((await brain.checkFileFreshness('src/calc.ts')).status, 'stale')
+      assert.equal((await brain.getStaleAlerts()).length, 1)
+
+      await registry.executeCall(
+        { mcp_action: 'call', name: 'read_file', purpose: 'Re-read calc', arguments: { path: 'src/calc.ts' } },
+        {
+          rootDir: root,
+          source: 'unit-test',
+          staging,
+          checkpoints,
+          memory,
+          onFileRead: async (relPath) => {
+            hookEvents.push(`read:${relPath}`)
+            await brain.markFileRead(relPath, { includeSymbolHash: true })
+          }
+        }
+      )
+      const fresh2 = await brain.checkFileFreshness('src/calc.ts')
+      assert.equal(fresh2.status, 'fresh')
+      assert.notEqual(fresh2.indexedSha256, fresh1.indexedSha256)
+      assert.equal(fresh2.symbolSha256, fresh1.symbolSha256)
+
+      // 3. auto-apply-checkpoint edit_file & write_file update symbolSha256 with lastEditor='ai'
+      const autoEdit = await registry.executeCall(
+        {
+          mcp_action: 'call',
+          name: 'edit_file',
+          purpose: 'Change signature',
+          arguments: {
+            path: 'src/calc.ts',
+            edits: [{ oldText: 'add(a: number, b: number)', newText: 'add(a: number, b: number, c = 0)' }]
+          }
+        },
+        {
+          rootDir: root,
+          source: 'unit-test',
+          editMode: 'auto-apply-checkpoint',
+          staging,
+          checkpoints,
+          memory,
+          onFileEdited: async (relPath, editor) => {
+            hookEvents.push(`edit:${relPath}:${editor}`)
+            await brain.markFileEdited(relPath, editor, { includeSymbolHash: true })
+          }
+        }
+      )
+      assert.equal(autoEdit.status, 'success')
+      const fresh3 = await brain.checkFileFreshness('src/calc.ts')
+      assert.equal(fresh3.status, 'fresh')
+      assert.equal(fresh3.lastEditor, 'ai')
+      assert.notEqual(fresh3.symbolSha256, fresh1.symbolSha256)
+
+      const autoWrite = await registry.executeCall(
+        {
+          mcp_action: 'call',
+          name: 'write_file',
+          purpose: 'Create helper',
+          arguments: { path: 'src/new-mod.ts', content: 'export const version = 1\n' }
+        },
+        { rootDir: root, source: 'unit-test', editMode: 'auto-apply-checkpoint', staging, checkpoints, memory }
+      )
+      assert.equal(autoWrite.status, 'success')
+      const freshNew = await brain.checkFileFreshness('src/new-mod.ts')
+      assert.equal(freshNew.status, 'fresh')
+      assert.equal(freshNew.lastEditor, 'ai')
+      assert.ok(freshNew.symbolSha256)
+      assert.deepEqual(hookEvents, ['read:src/calc.ts', 'edit:src/calc.ts:ai'])
+    } finally {
+      brain.close()
       await rm(root, { recursive: true, force: true })
     }
   })
