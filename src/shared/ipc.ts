@@ -58,6 +58,30 @@ export const IPC_CHANNELS = {
   MEMORY_LOG_EVENT: 'memory:log-event',
   MEMORY_RESET: 'memory:reset',
   HANDOFF_BUILD_BRIEF: 'handoff:build-brief',
+  BRAIN_GET_SUMMARY: 'brain:get-summary',
+  BRAIN_LIST_EVENTS: 'brain:list-events',
+  BRAIN_RECORD_EVENT: 'brain:record-event',
+  BRAIN_LIST_FACTS: 'brain:list-facts',
+  BRAIN_RECORD_FACT: 'brain:record-fact',
+  BRAIN_SUPERSEDE_FACT: 'brain:supersede-fact',
+  BRAIN_INVALIDATE_FACT: 'brain:invalidate-fact',
+  BRAIN_GET_FACT_HISTORY: 'brain:get-fact-history',
+  BRAIN_FIND_FACT_CONFLICTS: 'brain:find-fact-conflicts',
+  BRAIN_CHECK_FRESHNESS: 'brain:check-freshness',
+  BRAIN_GET_STALE_ALERTS: 'brain:get-stale-alerts',
+  BRAIN_MARK_FILE_READ: 'brain:mark-file-read',
+  BRAIN_MARK_FILE_EDITED: 'brain:mark-file-edited',
+  BRAIN_FORGET_FILE: 'brain:forget-file',
+  BRAIN_BUILD_REPOMAP: 'brain:build-repomap',
+  BRAIN_COMPILE_CONTEXT: 'brain:compile-context',
+  BRAIN_LIST_TASKS: 'brain:list-tasks',
+  BRAIN_GET_READY_TASKS: 'brain:get-ready-tasks',
+  BRAIN_CREATE_TASK: 'brain:create-task',
+  BRAIN_UPDATE_TASK_DEPS: 'brain:update-task-deps',
+  BRAIN_CLAIM_TASK: 'brain:claim-task',
+  BRAIN_SUBMIT_TASK_REVIEW: 'brain:submit-task-review',
+  BRAIN_MARK_TASK_GATE_FAILED: 'brain:mark-task-gate-failed',
+  BRAIN_COMPLETE_TASK: 'brain:complete-task',
   BRAIN_EVENT: 'brain:event',
   PROVIDERS_LIST: 'providers:list',
   PROVIDERS_SAVE: 'providers:save',
@@ -502,11 +526,337 @@ export interface HandoffBriefRequestDto {
   includeResumeInstruction?: boolean
 }
 
+export type BrainEventNameDto =
+  | 'initialized'
+  | 'eventRecorded'
+  | 'factRecorded'
+  | 'factSuperseded'
+  | 'factInvalidated'
+  | 'fileFreshnessUpdated'
+  | 'repoMapBuilt'
+  | 'contextCompiled'
+  | 'taskCreated'
+  | 'taskUpdated'
+  | 'swarmTriageEvaluated'
+  | 'worktreeCreated'
+  | 'worktreeMerged'
+  | 'worktreeCleaned'
+  | 'deterministicGateCompleted'
+  | 'blackboardUpdated'
+  | 'reviewCompleted'
+  | 'corruptLineSkipped'
+
 export interface BrainEventEnvelopeDto {
-  event: string
+  event: BrainEventNameDto
   payload: unknown
   workspaceRoot: string
   ts: string
+}
+
+export interface BrainMigrationDto {
+  migrated: boolean
+  reason: 'completed' | 'already_migrated' | 'no_legacy_data' | 'brain_not_empty'
+  markerPath: string
+  tasksCreated: number
+  factsCreated: number
+  filesIndexed: number
+  eventsImported: number
+  corruptLegacyLines: number
+}
+
+export interface BrainSummaryDto {
+  workspaceRoot: string
+  latestSeq: number
+  eventCount: number
+  activeFactCount: number
+  totalFactCount: number
+  trackedFileCount: number
+  staleFileCount: number
+  deletedFileCount: number
+  taskCount: number
+  readyTaskCount: number
+  activeWorktreeCount: number
+  unresolvedBlackboardCount: number
+  corruptLogLines: number
+  migration?: BrainMigrationDto | null
+}
+
+export interface BrainSourceEngineDto {
+  vendor: string
+  model: string
+  modelFamily?: string
+}
+
+export interface BrainProviderMetaDto {
+  vendor: string
+  modelFamily: string
+  opaque: Record<string, unknown>
+}
+
+export type BrainEventKindDto =
+  | 'user'
+  | 'assistant'
+  | 'tool_call'
+  | 'tool_result'
+  | 'file_change'
+  | 'decision'
+  | 'compaction'
+
+export interface BrainEventDto {
+  seq: number
+  kind: BrainEventKindDto
+  sourceEngine: BrainSourceEngineDto
+  providerMeta?: BrainProviderMetaDto
+  payload: Record<string, unknown>
+  ts: string
+}
+
+export interface BrainEventStreamDto {
+  events: BrainEventDto[]
+  latestSeq: number
+}
+
+export interface BrainRecordEventInputDto {
+  kind: BrainEventKindDto
+  sourceEngine: BrainSourceEngineDto
+  providerMeta?: BrainProviderMetaDto
+  payload: Record<string, unknown>
+  ts?: string
+}
+
+export interface BrainListEventsOptionsDto {
+  limit?: number
+  fromSeq?: number
+  toSeq?: number
+}
+
+export type BrainFactKindDto = 'fact' | 'decision' | 'constraint' | 'assumption'
+export type BrainFactConfidenceDto = 'verified' | 'assumed' | 'proposed'
+
+export interface BrainFactDto {
+  id: string
+  kind: BrainFactKindDto
+  text: string
+  reason: string
+  confidence: BrainFactConfidenceDto
+  validFromSeq: number
+  invalidatedAtSeq?: number
+  supersededBy?: string
+  sourceModel: string
+  tags?: string[]
+  ts: string
+}
+
+export interface BrainRecordFactInputDto {
+  kind: BrainFactKindDto
+  text: string
+  reason: string
+  confidence?: BrainFactConfidenceDto
+  sourceModel: string
+  tags?: string[]
+}
+
+export interface BrainListFactsOptionsDto {
+  kind?: BrainFactKindDto
+  confidence?: BrainFactConfidenceDto
+  tag?: string
+  asOfSeq?: number
+}
+
+export interface BrainFactConflictDto {
+  fact: BrainFactDto
+  sharedTerms: string[]
+  score: number
+}
+
+export type BrainTaskStatusDto =
+  | 'pending'
+  | 'ready'
+  | 'in_progress'
+  | 'gate_failed'
+  | 'review'
+  | 'done'
+
+export interface BrainTaskDto {
+  id: string
+  title: string
+  deps: string[]
+  status: BrainTaskStatusDto
+  ownedFiles: string[]
+  contractRefs: string[]
+  verifyCmd?: string
+  worktreePath?: string
+  handoverSummary?: string
+  worker?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BrainCreateTaskInputDto {
+  id?: string
+  title: string
+  deps?: string[]
+  ownedFiles?: string[]
+  contractRefs?: string[]
+  verifyCmd?: string
+}
+
+export type BrainFileEditorKindDto = 'ai' | 'user' | 'merge'
+export type BrainFileFreshnessStatusDto = 'fresh' | 'stale' | 'deleted' | 'untracked'
+
+export interface BrainFreshnessDto {
+  relPath: string
+  status: BrainFileFreshnessStatusDto
+  diskSha256?: string
+  indexedSha256?: string
+  symbolSha256?: string
+  lastReadSeq?: number
+  lastEditedSeq?: number
+  lastEditor?: BrainFileEditorKindDto
+}
+
+export interface BrainFreshnessEntryDto {
+  relPath: string
+  contentSha256: string
+  symbolSha256?: string
+  lastReadSeq: number
+  lastEditedSeq: number
+  lastEditor: BrainFileEditorKindDto
+  updatedAt: string
+}
+
+export type BrainSupportedLanguageDto = 'typescript' | 'tsx' | 'javascript' | 'python' | 'go' | 'rust'
+
+export type BrainSymbolKindDto =
+  | 'function'
+  | 'class'
+  | 'interface'
+  | 'type'
+  | 'enum'
+  | 'method'
+  | 'const'
+  | 'struct'
+  | 'trait'
+  | 'impl'
+
+export interface BrainExtractedSymbolDto {
+  name: string
+  kind: BrainSymbolKindDto
+  signature: string
+  line: number
+  exported: boolean
+}
+
+export interface BrainExtractedImportDto {
+  specifier: string
+  names: string[]
+}
+
+export interface BrainFileAstInfoDto {
+  relPath: string
+  language: BrainSupportedLanguageDto
+  contentSha256: string
+  symbolSha256: string
+  symbols: BrainExtractedSymbolDto[]
+  imports: BrainExtractedImportDto[]
+  referencedIdentifiers: string[]
+}
+
+export interface BrainRankedRepoFileDto {
+  file: BrainFileAstInfoDto
+  score: number
+  inWeight: number
+}
+
+export interface BrainRepoMapOptionsDto {
+  targetTokens?: number
+  maxFiles?: number
+  maxFileBytes?: number
+  focusRelPaths?: string[]
+}
+
+export interface BrainRepoMapDto {
+  markdown: string
+  estimatedTokens: number
+  targetTokens: number
+  filesIndexed: number
+  filesSkipped: number
+  cacheHits: number
+  rankedFiles: BrainRankedRepoFileDto[]
+}
+
+export interface BrainCompiledTurnDto {
+  seq: number
+  kind: BrainEventKindDto
+  sourceEngine: BrainSourceEngineDto
+  payload: Record<string, unknown>
+  providerMeta?: BrainProviderMetaDto
+  strippedProviderMeta: boolean
+  ts: string
+}
+
+export interface BrainFrozenContractBlockDto {
+  label: string
+  content: string
+}
+
+export interface BrainCompileContextInputDto {
+  targetEngine: BrainSourceEngineDto
+  systemContract?: string
+  taskId?: string
+  frozenContractFiles?: string[]
+  frozenContracts?: BrainFrozenContractBlockDto[]
+  includeRepoMap?: boolean
+  repoMapOptions?: BrainRepoMapOptionsDto
+  includeStaleAlerts?: boolean
+  includeReadyTasks?: boolean
+  totalTokenBudget?: number
+  prefixTokenBudget?: number
+  tailTokenBudget?: number
+  maxRecentTurns?: number
+  maxActiveFacts?: number
+  fromSeq?: number
+  asOfSeq?: number
+}
+
+export interface BrainCompiledContextDto {
+  targetEngine: BrainSourceEngineDto
+  prefix: {
+    text: string
+    sha256: string
+    estimatedTokens: number
+    budgetTokens: number
+    truncated: boolean
+    systemContractTokens: number
+    frozenContractCount: number
+    repoMapFilesIndexed: number
+  }
+  tail: {
+    text: string
+    volatileStateText: string
+    sha256: string
+    estimatedTokens: number
+    stateEstimatedTokens: number
+    turnsEstimatedTokens: number
+    budgetTokens: number
+    truncated: boolean
+    staleAlertCount: number
+    activeFactCount: number
+    includedFactCount: number
+    readyTaskCount: number
+    selectedTaskId?: string
+    includedTurnCount: number
+    droppedTurnCount: number
+    strippedTurnCount: number
+  }
+  turns: BrainCompiledTurnDto[]
+  staleAlerts: BrainFreshnessDto[]
+  activeFacts: BrainFactDto[]
+  readyTasks: BrainTaskDto[]
+  selectedTask?: BrainTaskDto
+  totalEstimatedTokens: number
+  totalTokenBudget: number
+  compiledAtSeq: number
 }
 
 export interface HandoffBriefDto {
@@ -807,6 +1157,44 @@ export interface ElixirApi {
   logMemoryEvent: (input: { kind: MemoryEventKindDto; summary: string; files?: string[]; source?: string }) => Promise<void>
   resetMemory: () => Promise<MemorySnapshotDto>
   buildHandoffBrief: (options?: HandoffBriefRequestDto) => Promise<HandoffBriefDto>
+  getBrainSummary: () => Promise<BrainSummaryDto>
+  listBrainEvents: (options?: BrainListEventsOptionsDto) => Promise<BrainEventStreamDto>
+  recordBrainEvent: (input: BrainRecordEventInputDto) => Promise<BrainEventDto>
+  listBrainFacts: (options?: BrainListFactsOptionsDto) => Promise<BrainFactDto[]>
+  recordBrainFact: (input: BrainRecordFactInputDto) => Promise<BrainFactDto>
+  supersedeBrainFact: (
+    targetId: string,
+    replacement: BrainRecordFactInputDto
+  ) => Promise<{ oldFact: BrainFactDto; newFact: BrainFactDto }>
+  invalidateBrainFact: (targetId: string, reason: string) => Promise<BrainFactDto>
+  getBrainFactHistory: (factId: string) => Promise<BrainFactDto[]>
+  findBrainFactConflicts: (
+    candidateText: string,
+    candidateTags?: string[]
+  ) => Promise<BrainFactConflictDto[]>
+  checkBrainFreshness: (relPath?: string) => Promise<BrainFreshnessDto[]>
+  getBrainStaleAlerts: () => Promise<BrainFreshnessDto[]>
+  markBrainFileRead: (relPath: string, includeSymbolHash?: boolean) => Promise<BrainFreshnessEntryDto>
+  markBrainFileEdited: (
+    relPath: string,
+    editor?: BrainFileEditorKindDto,
+    includeSymbolHash?: boolean
+  ) => Promise<BrainFreshnessEntryDto>
+  forgetBrainFile: (relPath: string) => Promise<boolean>
+  buildBrainRepoMap: (options?: BrainRepoMapOptionsDto) => Promise<BrainRepoMapDto>
+  compileBrainContext: (options: BrainCompileContextInputDto) => Promise<BrainCompiledContextDto>
+  listBrainTasks: (status?: BrainTaskStatusDto) => Promise<BrainTaskDto[]>
+  getReadyBrainTasks: () => Promise<BrainTaskDto[]>
+  createBrainTask: (input: BrainCreateTaskInputDto) => Promise<BrainTaskDto>
+  updateBrainTaskDeps: (taskId: string, deps: string[]) => Promise<BrainTaskDto>
+  claimBrainTask: (
+    taskId: string,
+    options?: { worker?: string; worktreePath?: string }
+  ) => Promise<BrainTaskDto>
+  submitBrainTaskForReview: (taskId: string, handoverSummary: string) => Promise<BrainTaskDto>
+  markBrainTaskGateFailed: (taskId: string, handoverSummary: string) => Promise<BrainTaskDto>
+  completeBrainTask: (taskId: string, handoverSummary?: string) => Promise<BrainTaskDto>
+  onBrainEvent: (listener: (envelope: BrainEventEnvelopeDto) => void) => () => void
   listProviders: () => Promise<ProviderListResultDto>
   saveProvider: (input: SaveProviderInputDto) => Promise<ProviderListResultDto>
   deleteProvider: (id: string) => Promise<ProviderListResultDto>

@@ -12,6 +12,26 @@ import {
   type ApiCompleteInputDto,
   type ApiCompletionResultDto,
   type AppInfo,
+  type BrainCompileContextInputDto,
+  type BrainCompiledContextDto,
+  type BrainCreateTaskInputDto,
+  type BrainEventDto,
+  type BrainEventEnvelopeDto,
+  type BrainEventStreamDto,
+  type BrainFactConflictDto,
+  type BrainFactDto,
+  type BrainFileEditorKindDto,
+  type BrainFreshnessDto,
+  type BrainFreshnessEntryDto,
+  type BrainListEventsOptionsDto,
+  type BrainListFactsOptionsDto,
+  type BrainRecordEventInputDto,
+  type BrainRecordFactInputDto,
+  type BrainRepoMapDto,
+  type BrainRepoMapOptionsDto,
+  type BrainSummaryDto,
+  type BrainTaskDto,
+  type BrainTaskStatusDto,
   type BridgeCaptureOptionsDto,
   type BridgeCaptureResultDto,
   type BridgeSendInputDto,
@@ -195,6 +215,75 @@ const api: ElixirApi = {
   resetMemory: (): Promise<MemorySnapshotDto> => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_RESET),
   buildHandoffBrief: (options?: HandoffBriefRequestDto): Promise<HandoffBriefDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.HANDOFF_BUILD_BRIEF, options),
+  getBrainSummary: (): Promise<BrainSummaryDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_GET_SUMMARY),
+  listBrainEvents: (options?: BrainListEventsOptionsDto): Promise<BrainEventStreamDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_LIST_EVENTS, options),
+  recordBrainEvent: (input: BrainRecordEventInputDto): Promise<BrainEventDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_RECORD_EVENT, input),
+  listBrainFacts: (options?: BrainListFactsOptionsDto): Promise<BrainFactDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_LIST_FACTS, options),
+  recordBrainFact: (input: BrainRecordFactInputDto): Promise<BrainFactDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_RECORD_FACT, input),
+  supersedeBrainFact: (
+    targetId: string,
+    replacement: BrainRecordFactInputDto
+  ): Promise<{ oldFact: BrainFactDto; newFact: BrainFactDto }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_SUPERSEDE_FACT, targetId, replacement),
+  invalidateBrainFact: (targetId: string, reason: string): Promise<BrainFactDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_INVALIDATE_FACT, targetId, reason),
+  getBrainFactHistory: (factId: string): Promise<BrainFactDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_GET_FACT_HISTORY, factId),
+  findBrainFactConflicts: (
+    candidateText: string,
+    candidateTags?: string[]
+  ): Promise<BrainFactConflictDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_FIND_FACT_CONFLICTS, candidateText, candidateTags),
+  checkBrainFreshness: (relPath?: string): Promise<BrainFreshnessDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_CHECK_FRESHNESS, relPath),
+  getBrainStaleAlerts: (): Promise<BrainFreshnessDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_GET_STALE_ALERTS),
+  markBrainFileRead: (relPath: string, includeSymbolHash = true): Promise<BrainFreshnessEntryDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_MARK_FILE_READ, relPath, includeSymbolHash),
+  markBrainFileEdited: (
+    relPath: string,
+    editor: BrainFileEditorKindDto = 'user',
+    includeSymbolHash = true
+  ): Promise<BrainFreshnessEntryDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_MARK_FILE_EDITED, relPath, editor, includeSymbolHash),
+  forgetBrainFile: (relPath: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_FORGET_FILE, relPath),
+  buildBrainRepoMap: (options?: BrainRepoMapOptionsDto): Promise<BrainRepoMapDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_BUILD_REPOMAP, options),
+  compileBrainContext: (options: BrainCompileContextInputDto): Promise<BrainCompiledContextDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_COMPILE_CONTEXT, options),
+  listBrainTasks: (status?: BrainTaskStatusDto): Promise<BrainTaskDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_LIST_TASKS, status),
+  getReadyBrainTasks: (): Promise<BrainTaskDto[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_GET_READY_TASKS),
+  createBrainTask: (input: BrainCreateTaskInputDto): Promise<BrainTaskDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_CREATE_TASK, input),
+  updateBrainTaskDeps: (taskId: string, deps: string[]): Promise<BrainTaskDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_UPDATE_TASK_DEPS, taskId, deps),
+  claimBrainTask: (
+    taskId: string,
+    options?: { worker?: string; worktreePath?: string }
+  ): Promise<BrainTaskDto> => ipcRenderer.invoke(IPC_CHANNELS.BRAIN_CLAIM_TASK, taskId, options),
+  submitBrainTaskForReview: (taskId: string, handoverSummary: string): Promise<BrainTaskDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_SUBMIT_TASK_REVIEW, taskId, handoverSummary),
+  markBrainTaskGateFailed: (taskId: string, handoverSummary: string): Promise<BrainTaskDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_MARK_TASK_GATE_FAILED, taskId, handoverSummary),
+  completeBrainTask: (taskId: string, handoverSummary?: string): Promise<BrainTaskDto> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BRAIN_COMPLETE_TASK, taskId, handoverSummary),
+  onBrainEvent: (listener: (envelope: BrainEventEnvelopeDto) => void): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, envelope: BrainEventEnvelopeDto) => {
+      listener(envelope)
+    }
+    ipcRenderer.on(IPC_CHANNELS.BRAIN_EVENT, wrapped)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.BRAIN_EVENT, wrapped)
+    }
+  },
   listProviders: (): Promise<ProviderListResultDto> =>
     ipcRenderer.invoke(IPC_CHANNELS.PROVIDERS_LIST),
   saveProvider: (input: SaveProviderInputDto): Promise<ProviderListResultDto> =>

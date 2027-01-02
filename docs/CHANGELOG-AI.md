@@ -12,6 +12,16 @@
 
 ---
 
+### 2027-01-02 | Gemini (via webcode) | Section(s): 05 (ElixirBrain Integration Step 1.3)
+- **Files:** `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/memory.ts`, `src/core/memory-store.ts`, `tests/memory-handoff.test.ts`, `docs/{01-STATUS,03-DEPENDENCIES,07-ELIXIRBRAIN-INTEGRATION-ROADMAP,CHANGELOG-AI}.md`
+- **Summary:**
+  - Added 24 typed `BRAIN_*` IPC channels, DTOs (`BrainSummaryDto`, `BrainEventDto`, `BrainEventStreamDto`, `BrainFactDto`, `BrainTaskDto`, `BrainFreshnessDto`, `BrainFreshnessEntryDto`, `BrainRepoMapDto`, `BrainCompiledContextDto`, `BrainEventNameDto`), and `onBrainEvent` push subscription across `src/shared/ipc.ts`, `src/preload/index.ts`, and `src/main/ipc/memory.ts`.
+  - Refactored `src/core/memory-store.ts` into `BrainMemoryStore` (per ADR-003, keeping `JsonFileMemoryStore` as a deprecated alias for existing tests) backed solely by `.elixir-brain/` (`CanonicalEventLog`, `BiTemporalLedger`, `FileFreshnessIndex`, and `forge-state.json` UI metadata) with zero `.elixir-forge/memory/` writes and automatic hydration of Step 1.2 migrated tasks/facts.
+  - Wired `getSharedMemoryStore()` in `src/main/ipc/memory.ts` to share `BrainManager`'s live `ElixirBrain` instance via `resolveBrain` and updated `tests/memory-handoff.test.ts` (keeping `tests/api-agent.test.ts` and `tests/tool-engine.test.ts` green).
+- **Cross-Deps Impacted:** `05-memory-handoff` (`BrainMemoryStore`, `MemoryStore`), `elixir-brain` (`BRAIN_*` IPC contract & DTOs) -> updated `docs/03-DEPENDENCIES.md`.
+- **Verified:** Ubuntu 22 [x] (`npm run typecheck`, `npm test` + `node --test` **84/84** Forge + **30/30** Brain = **114/114**, `npm run build` clean) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Execute **Step 2.1** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (universal SHA-256 + AST `symbolSha256` freshness instrumentation in `workspace.ts`, `staging.ts`, `tool-registry.ts`, `tool-runtime.ts`, and `bridge-runner.ts`).
+
 ### 2027-01-02 | Gemini (via webcode) | Section(s): 05, 02, 08 (ElixirBrain Integration Step 1.2)
 - **Files:** `src/core/brain-migration.ts`, `src/main/brain-manager.ts`, `src/main/index.ts`, `src/main/ipc/workspace.ts`, `src/shared/ipc.ts`, `src/core/workspace-jail.ts`, `.gitignore`, `electron.vite.config.ts`, `tests/brain-migration.test.ts`, `docs/{01-STATUS,03-DEPENDENCIES,07-ELIXIRBRAIN-INTEGRATION-ROADMAP,CHANGELOG-AI}.md`
 - **Summary:**

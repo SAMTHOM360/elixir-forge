@@ -10,10 +10,10 @@
 ---
 
 ## Live Progress Tracker
-- **Current Step:** `[ ]` **Step 1.3 — Wire `brain:*` IPC Contract & Brain-Backed `MemoryStore` Bridge**
+- **Current Step:** `[ ]` **Step 2.1 — Universal SHA-256 + AST `symbolSha256` Freshness Instrumentation**
 - **Target Branch:** `unified-memory-harness` (in real git-rooted `elixir-forge`)
 - **Overall Sequence:**
-  - **Phase 1 (Foundation):** `[x] 1.1 Package & WASM` -> `[x] 1.2 BrainManager & Auto-Migration` -> `[ ] 1.3 IPC & MemoryStore Bridge`
+  - **Phase 1 (Foundation):** `[x] 1.1 Package & WASM` -> `[x] 1.2 BrainManager & Auto-Migration` -> `[x] 1.3 IPC & MemoryStore Bridge`
   - **Phase 2 (Memory & Freshness):** `[ ] 2.1 Universal SHA-256 + symbolSha256 Freshness` -> `[ ] 2.2 Unified Cross-Engine Canonical History`
   - **Phase 3 (Intelligence & Compiler):** `[ ] 3.1 ContextCompiler + WASM RepoMap` -> `[ ] 3.2 Vendor Adapters + Handoff v2` -> `[ ] 3.3 Built-in Brain Tools`
   - **Phase 4 (Powerful UI):** `[ ] 4.1 Compact Cognitive Summary Widget` -> `[ ] 4.2 BrainInspectorModal (DAG, Ledger, Freshness, Timeline)`
@@ -121,14 +121,15 @@ Electron Main Process (Node 22)
     - **Critical bundler fix caught & verified:** Added `main.build.externalizeDeps.exclude: ['elixir-brain', 'web-tree-sitter']` in `electron.vite.config.ts` (because `electron-vite 6` auto-externalizes `dependencies` regardless of `ssr.noExternal`). Confirmed `out/main/index.js` (`803.23 kB`, 63 modules) bundles `ElixirBrain` and `WasmAstLoader` inline with **only** `electron` and Node built-in `require()` calls.
   - **Verified:** `npm run typecheck` (0 errors), `npm test` (Forge **83/83 PASS** across 33 suites + Brain **30/30 PASS** across 14 suites = **113/113**), `npm run build` clean (Ubuntu 22.04 / Node `v22.22.0`).
 
-- [ ] **Step 1.3 — Wire `brain:*` IPC Contract & Brain-Backed `MemoryStore` Bridge**
+- [x] **Step 1.3 — Wire `brain:*` IPC Contract & Brain-Backed `MemoryStore` Bridge**
   - **Goal:** Establish `.elixir-brain/` as the single source of truth across IPC and existing `MemoryStore` consumers.
-  - **Files:** `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/memory.ts`, `src/core/memory-store.ts`, `tests/memory-handoff.test.ts`.
-  - **Key Details:**
-    - Add typed `BRAIN_*` channels & DTOs (`BrainSummaryDto`, `BrainFactDto`, `BrainTaskDto`, `BrainFreshnessDto`, `BrainRepoMapDto`, `BrainEventStreamDto`, etc.) to `src/shared/ipc.ts` & `src/preload/index.ts`.
-    - Update `src/main/ipc/memory.ts` so existing `MEMORY_*` handlers and `getSharedMemoryStore()` read/write through `BrainManager` (single store on disk, zero duplicate `.elixir-forge/memory/` writes).
-    - Refactor `src/core/memory-store.ts` into a Brain-backed interface/adapter per ADR-003 and update `tests/memory-handoff.test.ts`.
-  - **Verify:** `npm run typecheck && npm test && npm run build`.
+  - **Completed Files:** `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/ipc/memory.ts`, `src/core/memory-store.ts`, `tests/memory-handoff.test.ts`.
+  - **Key Details Verified:**
+    - Added 24 typed `BRAIN_*` IPC channels, DTOs (`BrainSummaryDto`, `BrainEventDto`, `BrainEventStreamDto`, `BrainFactDto`, `BrainTaskDto`, `BrainFreshnessDto`, `BrainFreshnessEntryDto`, `BrainRepoMapDto`, `BrainCompiledContextDto`, `BrainEventNameDto`), and `onBrainEvent` listener to `src/shared/ipc.ts`, `src/preload/index.ts`, and `src/main/ipc/memory.ts`.
+    - Refactored `src/core/memory-store.ts` into `BrainMemoryStore` (per ADR-003, with deprecated `JsonFileMemoryStore` subclass for backward test compatibility) writing strictly to `.elixir-brain/` (`CanonicalEventLog`, `BiTemporalLedger` for `decisions` & `active-error`, `FileFreshnessIndex` for on-disk files, and `forge-state.json` UI bridge metadata) with zero `.elixir-forge/memory/` writes and seamless Step 1.2 legacy task/fact hydration.
+    - Wired `getSharedMemoryStore()` in `src/main/ipc/memory.ts` to share `BrainManager`'s live `ElixirBrain` singleton via `resolveBrain` so `MEMORY_*` handlers, `staging.ts`, `tool-runtime.ts`, `bridge-runner.ts`, and `providers.ts` emit live `BRAIN_EVENT`s against `.elixir-brain/`.
+    - Updated `tests/memory-handoff.test.ts` covering cross-instance `.elixir-brain/` persistence, zero legacy writes, bi-temporal decision invalidation & error superseding, freshness tracking (`lastReadSeq > lastEditedSeq` isolation), live `resolveBrain` singleton event forwarding, legacy task hydration, and `buildHandoffBrief`.
+  - **Verified:** `npm run typecheck` (0 errors), `npm test` + `node --test` (Forge **84/84 PASS** across 33 suites + Brain **30/30 PASS** across 14 suites = **114/114**), `npm run build` clean (Ubuntu 22.04 / Node `v22.22.0`).
 
 ---
 
