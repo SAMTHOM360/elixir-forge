@@ -18,7 +18,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "npm run build:brain && npm run typecheck:node && npm run typecheck:web",
-    "test": "npm run build:brain && node -e \"require('node:fs').rmSync('.cache/tests',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && node -e \"require('node:test').run({files: require('node:fs').readdirSync('.cache/tests/tests').filter(f=>f.endsWith('.test.js')).map(f=>require('node:path').join('.cache/tests/tests',f))})\" && npm run test:brain",
+    "test": "npm run build:brain && node -e \"require('node:fs').rmSync('.cache/tests',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && node -e \"const fs=require('node:fs'),p=require('node:path'),cp=require('node:child_process');const files=fs.readdirSync('.cache/tests/tests').filter(f=>f.endsWith('.test.js')).sort().map(f=>p.join('.cache/tests/tests',f));const r=cp.spawnSync(process.execPath,['--test',...files],{stdio:'inherit'});process.exit(r.status??1)\" && npm run test:brain",
     "electron:install": "install-electron --no",
     "postinstall": "install-electron --no"
   },
