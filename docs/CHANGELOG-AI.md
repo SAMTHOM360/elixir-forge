@@ -12,6 +12,15 @@
 
 ---
 
+### 2027-01-02 | Architecture & Handoff | Section(s): 05, 01 (Priority #1: ElixirBrain Integration Roadmap)
+- **Files:** `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`, `docs/01-STATUS.md`, `docs/sections/05-memory-handoff.md`, `docs/CHANGELOG-AI.md`
+- **Summary:**
+  - Locked architectural plan for replacing soft-launched `JsonFileMemoryStore` with a **standalone, single-install integration of `ElixirBrain`** inside `ElixirForge` (Decision 1: `packages/elixir-brain/` npm workspace + `electron-builder.yml` WASM `extraResources`; Decision 2: `.elixir-brain/` as single source of truth w/ 1-time migration from `.elixir-forge/memory/`; Decision 3: upgraded `BrainMemoryPanel` + `BrainInspectorModal` + `SwarmInspectorModal` respecting `showingOverlay` and `StagingQueue`/`CheckpointStore`).
+  - Broken into **5 small, quota-safe phases (12 granular steps)** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` with source-location & VS Code workspace instructions (`.../GIT CODES/elixir-brain` -> `packages/elixir-brain/`).
+- **Cross-Deps Impacted:** Planning docs only (`05-memory-handoff` revamp queued).
+- **Verified:** Ubuntu 22 [ ] (Docs update only; no code modified yet) | Win 11 [ ] | Unit Tests/Typecheck [ ]
+- **Next Step:** Copy updated `docs/` into real git-rooted `.../GIT CODES/elixir-forge` (`unified-memory-harness`), place `.../GIT CODES/elixir-brain` (clean copy) at `packages/elixir-brain/`, open VS Code on `elixir-forge` only, and execute **Step 1.1**.
+
 ### 2027-01-01 | Gemini | Section(s): 01, 04, v3 Milestone 2D.1 (CDP-First Group Auth, Auto-Login/Sync, Full Purge & Claude Model/Effort Fix)
 - **Files:** `src/core/{account-profiles,ghost-cdp,dom-scripts}.ts`, `src/main/tabs/{tab-manager,ghost-cdp-manager}.ts`, `src/main/ipc/tabs.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/{App,hooks/useBridgeTabs}.ts`, `src/renderer/src/components/{ProvidersDropdown,WebTabsPane,ProfileManagerModal,AboutModal}.tsx`, `adapters/claude.json`, `tests/{ghost-cdp,account-profiles}.test.ts`, `README.md`, `docs/*`
 - **Summary:**

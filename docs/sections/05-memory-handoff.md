@@ -1,6 +1,6 @@
 # Section 05 — Shared Memory & Cross-AI Handoff Engine
 
-- **Status:** `[x]` Draft 1 complete (Phase 3 core + UI + Phase 4 API fallback & brief compression hook wired)
+- **Status:** `[~]` Draft 1 complete — **Revamp Queued (Priority #1):** Full standalone `ElixirBrain` integration per [`docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`](../07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md)
 - **Phase:** P3
 - **Files Owned:** `src/core/memory-store.ts`, `src/core/handoff-brief.ts`, `src/main/ipc/memory.ts`, `src/renderer/src/components/SharedMemoryPanel.tsx`, `src/renderer/src/components/HandoffModal.tsx`
 - **Depends On:** `02-workspace-jail`, `03-staging-diff`, `04-web-tab-bridge`, `06-api-router` (optional compressor)
@@ -19,6 +19,7 @@ Keep project goals, completed steps, decisions, changed files, and last errors *
 - [x] One-click switch tab + inject Handoff Brief (plus Copy Brief fallback)
 
 ## Open Issues / Notes
+- **Superseding Priority Roadmap:** See [`docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`](../07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md) for the 5-phase, 12-step replacement of `JsonFileMemoryStore` with embedded `ElixirBrain` (`.elixir-brain/` single source of truth, 1-time migration from `.elixir-forge/memory/`, cross-vendor `thoughtSignature` isolation, SHA-256/`symbolSha256` freshness, WASM AST RepoMap + `ContextCompiler`, Task DAG, Cognitive UI, and Worktree Swarm).
 - Keep generated Handoff Briefs compact (< 800 tokens default) so free tiers retain maximum working room.
 
 ## Verification

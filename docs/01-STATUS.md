@@ -4,8 +4,8 @@
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
 - **Last Updated:** 2027-01-01
 - **Last Working State:** v3 Milestone 2D complete on `exp/native-ua-google-login`: ChatGPT/DeepSeek capture & toggles (`30d5331`), CDP-first group auth (`G1`/`G2` `cdpAuthEstablishedAt`), Google Sign-In interception modal, 15-day non-Google expiry guard, full group/tab data purge (`45d1854`), auto-sync/auto-close Chrome login + one-time AI Studio auto-login (`2f05c05`), `WebContentsView` detach fix (`removeChildView` + zero bounds on hide), and Claude live `Model` / `Effort` submenu + narrow/wide DOM dispatch (`78/78` tests PASS, `typecheck` & `build` clean).
-- **Active Task:** Live smoke-test of Claude `Model`/`Effort` dispatch + Split View polish, then Win 11 verification & `main` merge (`docs/06-V3-UNIFIED-CHAT-ROADMAP.md`).
-- **Next Immediate Step:** Live-verify Claude `Sonnet 5.5` / `Sonnet 5` & `Effort` (`Low`–`Max`) in Split + Full View, stabilize Split View layout, then live-verify `qwen.json`/`glm.json` and Windows 11 packaging.
+- **Active Task (Priority #1):** Complete standalone integration of `ElixirBrain` into `ElixirForge` on `unified-memory-harness`, replacing soft-launched `JsonFileMemoryStore` (`docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`).
+- **Next Immediate Step:** Execute **Step 1.1** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (embed `.../GIT CODES/elixir-brain` into `packages/elixir-brain/`, wire npm workspace + `electron-builder.yml` WASM `extraResources`, verify `typecheck`, `test`, `build`).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -16,7 +16,7 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[x]` | P2 | GUI Verified (Claude+AI Studio) | - | Gemini |
-| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md`) | `[x]` | P3 | Smoke Tested + API Hook OK | - | Gemini |
+| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md` -> `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`) | `[~]` | P3 / Brain Revamp | Draft 1 OK; Brain Integration Queued | - | Gemini |
 | 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[x]` | P4 | Tests+Build OK (4.1+4.2) | - | Gemini |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[x]` | P1/P4 | Tests+Build OK | - | Gemini |
 | 08 | Packaging & CI (`docs/sections/08-packaging-ci.md`) | `[~]` | P2/P4 | Config+CI Ready | Config+CI Ready | Gemini |

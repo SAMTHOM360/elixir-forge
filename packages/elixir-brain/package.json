@@ -1,0 +1,61 @@
+{
+  "name": "elixir-brain",
+  "version": "0.1.0",
+  "description": "Standalone pure-TS + WASM cognitive & orchestration core for ElixirForge and AI coding agents.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./compiler": {
+      "types": "./dist/compiler/context-compiler.d.ts",
+      "default": "./dist/compiler/context-compiler.js"
+    },
+    "./adapters": {
+      "types": "./dist/compiler/vendor-adapters.d.ts",
+      "default": "./dist/compiler/vendor-adapters.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/server.d.ts",
+      "default": "./dist/mcp/server.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "default": "./dist/cli/index.js"
+    },
+    "./swarm": {
+      "types": "./dist/swarm/index.d.ts",
+      "default": "./dist/swarm/index.js"
+    }
+  },
+  "bin": {
+    "elixir-brain": "./dist/cli/index.js",
+    "elixir-brain-mcp": "./dist/mcp/server.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "test": "node -e \"require('node:fs').rmSync('.cache/tests',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && node --test .cache/tests/tests/*.test.js",
+    "verify": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "@vscode/tree-sitter-wasm": "^0.3.1",
+    "web-tree-sitter": "^0.27.3"
+  }
+}
