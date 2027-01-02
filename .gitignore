@@ -14,6 +14,7 @@ build/
 
 # Runtime & local app data
 .elixir-forge/
+.elixir-brain/
 *.local.json
 *.sqlite
 *.sqlite-journal

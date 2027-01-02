@@ -10,6 +10,14 @@ export default defineConfig({
         '@shared': resolve(__dirname, 'src/shared'),
         '@core': resolve(__dirname, 'src/core')
       }
+    },
+    build: {
+      externalizeDeps: {
+        exclude: ['elixir-brain', 'web-tree-sitter']
+      }
+    },
+    ssr: {
+      noExternal: ['elixir-brain', 'web-tree-sitter']
     }
   },
   preload: {

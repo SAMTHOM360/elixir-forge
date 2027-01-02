@@ -16,6 +16,19 @@ extraResources:
     to: adapters
     filter:
       - '*.json'
+  - from: node_modules/web-tree-sitter
+    to: wasm
+    filter:
+      - 'web-tree-sitter.wasm'
+  - from: node_modules/@vscode/tree-sitter-wasm/wasm
+    to: wasm
+    filter:
+      - 'tree-sitter-typescript.wasm'
+      - 'tree-sitter-tsx.wasm'
+      - 'tree-sitter-javascript.wasm'
+      - 'tree-sitter-python.wasm'
+      - 'tree-sitter-go.wasm'
+      - 'tree-sitter-rust.wasm'
 
 linux:
   target:

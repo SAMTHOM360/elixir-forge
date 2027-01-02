@@ -58,6 +58,7 @@ export const IPC_CHANNELS = {
   MEMORY_LOG_EVENT: 'memory:log-event',
   MEMORY_RESET: 'memory:reset',
   HANDOFF_BUILD_BRIEF: 'handoff:build-brief',
+  BRAIN_EVENT: 'brain:event',
   PROVIDERS_LIST: 'providers:list',
   PROVIDERS_SAVE: 'providers:save',
   PROVIDERS_DELETE: 'providers:delete',
@@ -499,6 +500,13 @@ export interface HandoffBriefRequestDto {
   toTarget?: string
   maxTokens?: number
   includeResumeInstruction?: boolean
+}
+
+export interface BrainEventEnvelopeDto {
+  event: string
+  payload: unknown
+  workspaceRoot: string
+  ts: string
 }
 
 export interface HandoffBriefDto {

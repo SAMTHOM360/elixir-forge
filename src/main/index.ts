@@ -8,6 +8,7 @@ import { registerTerminalIpcHandlers } from './ipc/terminal'
 import { registerWorkspaceIpcHandlers } from './ipc/workspace'
 import { clearStagingForWorkspaceSwitch, registerStagingIpcHandlers } from './ipc/staging'
 import { registerTabIpcHandlers } from './ipc/tabs'
+import { disposeSharedBrainManager, initSharedBrainManager } from './brain-manager'
 import { disposeAllTerminalSessions } from './terminal/sessions'
 import { registerToolIpcHandlers } from './tool-runtime'
 import { GhostCdpManager } from './tabs/ghost-cdp-manager'
@@ -81,10 +82,18 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  const brainManager = initSharedBrainManager(() => mainWindow)
   registerIpcHandlers()
-  registerWorkspaceIpcHandlers(() => mainWindow, () => {
+  registerWorkspaceIpcHandlers(() => mainWindow, async (newRootReal) => {
     clearStagingForWorkspaceSwitch()
     disposeAllTerminalSessions()
+    try {
+      await brainManager.openWorkspace(newRootReal)
+    } catch (err) {
+      process.stderr.write(
+        `[ElixirBrain] Failed to open workspace brain: ${err instanceof Error ? err.message : String(err)}\n`
+      )
+    }
   })
   registerStagingIpcHandlers()
   registerMemoryIpcHandlers()
@@ -106,6 +115,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   ghostManager.disposeAll()
   disposeAllTerminalSessions()
+  void disposeSharedBrainManager().catch(() => {})
   void disposeAllMcpClients().catch(() => {})
 })
 

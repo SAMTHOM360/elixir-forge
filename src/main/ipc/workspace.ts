@@ -52,7 +52,7 @@ function languageHintFromPath(relPath: string): string {
 
 export function registerWorkspaceIpcHandlers(
   getWindow: () => BrowserWindow | null,
-  onWorkspaceChanged?: () => void
+  onWorkspaceChanged?: (newRootReal: string) => void | Promise<void>
 ): void {
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_PICK_FOLDER, async (): Promise<WorkspaceInfo | null> => {
     const win = getWindow()
@@ -71,7 +71,7 @@ export function registerWorkspaceIpcHandlers(
     const chosen = await realpath(result.filePaths[0])
     if (chosen !== currentRootReal) {
       currentRootReal = chosen
-      onWorkspaceChanged?.()
+      await onWorkspaceChanged?.(chosen)
     }
     return {
       name: path.basename(chosen),

@@ -6,18 +6,24 @@
   "license": "MIT",
   "author": "SAMTHOM360",
   "main": "./out/main/index.js",
+  "workspaces": [
+    "packages/elixir-brain"
+  ],
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build:brain": "npm --workspace=packages/elixir-brain run build",
+    "test:brain": "npm --workspace=packages/elixir-brain test",
+    "build": "npm run build:brain && electron-vite build",
     "preview": "electron-vite preview",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
-    "typecheck": "npm run typecheck:node && npm run typecheck:web",
-    "test": "node -e \"require('node:fs').rmSync('.cache/tests',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && node -e \"require('node:test').run({files: require('node:fs').readdirSync('.cache/tests/tests').filter(f=>f.endsWith('.test.js')).map(f=>require('node:path').join('.cache/tests/tests',f))})\"",
+    "typecheck": "npm run build:brain && npm run typecheck:node && npm run typecheck:web",
+    "test": "npm run build:brain && node -e \"require('node:fs').rmSync('.cache/tests',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && node -e \"require('node:test').run({files: require('node:fs').readdirSync('.cache/tests/tests').filter(f=>f.endsWith('.test.js')).map(f=>require('node:path').join('.cache/tests/tests',f))})\" && npm run test:brain",
     "electron:install": "install-electron --no",
     "postinstall": "install-electron --no"
   },
   "dependencies": {
+    "elixir-brain": "^0.1.0",
     "lucide-react": "^0.544.0",
     "monaco-editor": "^0.58.0",
     "react": "^19.2.0",

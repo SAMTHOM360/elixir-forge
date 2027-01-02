@@ -12,6 +12,26 @@
 
 ---
 
+### 2027-01-02 | Gemini (via webcode) | Section(s): 05, 02, 08 (ElixirBrain Integration Step 1.2)
+- **Files:** `src/core/brain-migration.ts`, `src/main/brain-manager.ts`, `src/main/index.ts`, `src/main/ipc/workspace.ts`, `src/shared/ipc.ts`, `src/core/workspace-jail.ts`, `.gitignore`, `electron.vite.config.ts`, `tests/brain-migration.test.ts`, `docs/{01-STATUS,03-DEPENDENCIES,07-ELIXIRBRAIN-INTEGRATION-ROADMAP,CHANGELOG-AI}.md`
+- **Summary:**
+  - Added pure, jail-checked, idempotent `migrateLegacyMemoryToBrain()` (`src/core/brain-migration.ts`) migrating legacy `.elixir-forge/memory/{state.json,events.jsonl}` into `.elixir-brain/` once (`goal`/`nextStep`/`checklist` -> `TaskDagStore`, `activeError` + reverse-chronological `decisions` -> `BiTemporalLedger`, existing normalized files -> `FileFreshnessIndex` w/ `symbolSha256`, corrupt-tolerant `events.jsonl` -> `CanonicalEventLog`) with `.migrated-from-forge-v1` marker and non-empty-brain protection.
+  - Added `BrainManager` singleton (`src/main/brain-manager.ts`) serializing open/close lifecycle, forwarding all `BrainEventMap` events over `IPC_CHANNELS.BRAIN_EVENT`, wired into `src/main/index.ts` and awaited `onWorkspaceChanged(newRootReal)` in `src/main/ipc/workspace.ts`; ignored `.elixir-brain` in `workspace-jail.ts` and `.gitignore`.
+  - Caught and fixed `electron-vite 6` externalization: added `main.build.externalizeDeps.exclude: ['elixir-brain', 'web-tree-sitter']` in `electron.vite.config.ts` so `out/main/index.js` (`803.23 kB`, 63 modules) bundles `ElixirBrain` + `WasmAstLoader` inline with only `electron` and `node:*` / `url` requires.
+- **Cross-Deps Impacted:** `elixir-brain` (`BrainManager`, `migrateLegacyMemoryToBrain`, `BRAIN_EVENT`), `02-workspace-jail` (`.elixir-brain` ignored) -> updated `docs/03-DEPENDENCIES.md`.
+- **Verified:** Ubuntu 22 [x] (`npm run typecheck`, `npm test` **83/83** Forge + **30/30** Brain = **113/113**, `npm run build` clean, `out/main/index.js` bundle inspected) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Execute **Step 1.3** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (`brain:*` IPC contract + Brain-backed `MemoryStore` bridge in `src/main/ipc/memory.ts` & `src/core/memory-store.ts`).
+
+### 2027-01-02 | Gemini (via webcode) | Section(s): 05, 08 (ElixirBrain Integration Step 1.1)
+- **Files:** `package.json`, `package-lock.json` (removed `packages/elixir-brain/package-lock.json`), `electron-builder.yml`, `electron.vite.config.ts`, `src/core/brain-wasm-paths.ts`, `src/main/wasm-paths.ts`, `tests/brain-wasm-paths.test.ts`, `docs/{01-STATUS,03-DEPENDENCIES,07-ELIXIRBRAIN-INTEGRATION-ROADMAP,CHANGELOG-AI}.md`
+- **Summary:**
+  - Linked `packages/elixir-brain` as an npm workspace (`"elixir-brain": "^0.1.0"`), removed the duplicate nested lockfile, added `build:brain` / `test:brain`, and chained `build:brain` into `typecheck`, `test`, and `build` so fresh CI clones build `dist/` automatically.
+  - Configured `electron-builder.yml` `extraResources` to ship `web-tree-sitter.wasm` + only the 6 supported grammars (`typescript`, `tsx`, `javascript`, `python`, `go`, `rust`) under `resources/wasm/`, and added `ssr: { noExternal: ['elixir-brain', 'web-tree-sitter'] }` in `electron.vite.config.ts`.
+  - Added `resolveWasmOptionsFromEnv()` (`src/core/brain-wasm-paths.ts`), `resolvePackagedWasmOptions()` / `createStandaloneElixirBrain()` (`src/main/wasm-paths.ts`), and `tests/brain-wasm-paths.test.ts`; verified Vite 7 CJS SSR bundle (`422.52 kB`, `import.meta.url` shimmed via `pathToFileURL`, `buildRepoMap()` working w/ and w/o explicit WASM overrides).
+- **Cross-Deps Impacted:** Added `elixir-brain` workspace + `wasm/` `extraResources` -> updated `docs/03-DEPENDENCIES.md`.
+- **Verified:** Ubuntu 22 [x] (`npm run typecheck`, `npm test` **80/80** Forge + **30/30** Brain = **110/110**, `npm run build` clean; live `electron-builder` packaging pending) | Win 11 [ ] | Unit Tests/Typecheck [x]
+- **Next Step:** Execute **Step 1.2** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (`BrainManager` lifecycle + 1-time legacy `.elixir-forge/memory/` migration).
+
 ### 2027-01-02 | Architecture & Handoff | Section(s): 05, 01 (Priority #1: ElixirBrain Integration Roadmap)
 - **Files:** `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`, `docs/01-STATUS.md`, `docs/sections/05-memory-handoff.md`, `docs/CHANGELOG-AI.md`
 - **Summary:**

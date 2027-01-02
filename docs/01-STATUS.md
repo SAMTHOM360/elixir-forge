@@ -2,10 +2,10 @@
 
 - **Project Stage:** v2.4 Complete — Modular Hooks, Editable Monaco Editor & Adapter Expansion
 - **Primary OS:** Ubuntu 22.04 (Node `v22.22.0`) | **Secondary OS:** Windows 11
-- **Last Updated:** 2027-01-01
-- **Last Working State:** v3 Milestone 2D complete on `exp/native-ua-google-login`: ChatGPT/DeepSeek capture & toggles (`30d5331`), CDP-first group auth (`G1`/`G2` `cdpAuthEstablishedAt`), Google Sign-In interception modal, 15-day non-Google expiry guard, full group/tab data purge (`45d1854`), auto-sync/auto-close Chrome login + one-time AI Studio auto-login (`2f05c05`), `WebContentsView` detach fix (`removeChildView` + zero bounds on hide), and Claude live `Model` / `Effort` submenu + narrow/wide DOM dispatch (`78/78` tests PASS, `typecheck` & `build` clean).
+- **Last Updated:** 2027-01-02
+- **Last Working State:** `ElixirBrain` integration **Step 1.2 complete** on `unified-memory-harness`: `BrainManager` + idempotent `migrateLegacyMemoryToBrain()` wired into `src/main/index.ts` and `src/main/ipc/workspace.ts`, `BRAIN_EVENT` forwarding added, `.elixir-brain` ignored in `workspace-jail.ts`/`.gitignore`, and `electron-vite` `build.externalizeDeps.exclude` fixed so `out/main/index.js` (`803.23 kB`) bundles `ElixirBrain` + `web-tree-sitter` fully standalone (**83/83** Forge + **30/30** Brain = **113/113** PASS, `typecheck` & `build` clean).
 - **Active Task (Priority #1):** Complete standalone integration of `ElixirBrain` into `ElixirForge` on `unified-memory-harness`, replacing soft-launched `JsonFileMemoryStore` (`docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`).
-- **Next Immediate Step:** Execute **Step 1.1** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (embed `.../GIT CODES/elixir-brain` into `packages/elixir-brain/`, wire npm workspace + `electron-builder.yml` WASM `extraResources`, verify `typecheck`, `test`, `build`).
+- **Next Immediate Step:** Execute **Step 1.3** in `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md` (add typed `BRAIN_*` IPC channels/DTOs in `src/shared/ipc.ts` & `src/preload/index.ts`, route `src/main/ipc/memory.ts` + `src/core/memory-store.ts` through `BrainManager` / `.elixir-brain/` as single source of truth, and update `tests/memory-handoff.test.ts`).
 
 ## Section Progress Matrix
 Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
@@ -16,7 +16,7 @@ Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[x]` Stable
 | 02 | Workspace & Folder Jail (`docs/sections/02-workspace-jail.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 03 | Staging Diff & Checkpoints (`docs/sections/03-staging-diff.md`) | `[x]` | P1 | GUI Verified | - | Gemini |
 | 04 | Web-Tab Bridge & Adapters (`docs/sections/04-web-tab-bridge.md`) | `[x]` | P2 | GUI Verified (Claude+AI Studio) | - | Gemini |
-| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md` -> `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`) | `[~]` | P3 / Brain Revamp | Draft 1 OK; Brain Integration Queued | - | Gemini |
+| 05 | Memory & Handoff Engine (`docs/sections/05-memory-handoff.md` -> `docs/07-ELIXIRBRAIN-INTEGRATION-ROADMAP.md`) | `[~]` | P3 / Brain Revamp | Steps 1.1–1.2 OK (`113/113` tests) | - | Gemini |
 | 06 | Free API Router & Hybrid (`docs/sections/06-api-router.md`) | `[x]` | P4 | Tests+Build OK (4.1+4.2) | - | Gemini |
 | 07 | Terminal & Safety Guard (`docs/sections/07-terminal-safety.md`) | `[x]` | P1/P4 | Tests+Build OK | - | Gemini |
 | 08 | Packaging & CI (`docs/sections/08-packaging-ci.md`) | `[~]` | P2/P4 | Config+CI Ready | Config+CI Ready | Gemini |

@@ -10,10 +10,10 @@
 ---
 
 ## Live Progress Tracker
-- **Current Step:** `[ ]` **Step 1.1 — Standalone Package Embedding (`packages/elixir-brain/`) & Build/WASM Plumbing**
+- **Current Step:** `[ ]` **Step 1.3 — Wire `brain:*` IPC Contract & Brain-Backed `MemoryStore` Bridge**
 - **Target Branch:** `unified-memory-harness` (in real git-rooted `elixir-forge`)
 - **Overall Sequence:**
-  - **Phase 1 (Foundation):** `[ ] 1.1 Package & WASM` -> `[ ] 1.2 BrainManager & Auto-Migration` -> `[ ] 1.3 IPC & MemoryStore Bridge`
+  - **Phase 1 (Foundation):** `[x] 1.1 Package & WASM` -> `[x] 1.2 BrainManager & Auto-Migration` -> `[ ] 1.3 IPC & MemoryStore Bridge`
   - **Phase 2 (Memory & Freshness):** `[ ] 2.1 Universal SHA-256 + symbolSha256 Freshness` -> `[ ] 2.2 Unified Cross-Engine Canonical History`
   - **Phase 3 (Intelligence & Compiler):** `[ ] 3.1 ContextCompiler + WASM RepoMap` -> `[ ] 3.2 Vendor Adapters + Handoff v2` -> `[ ] 3.3 Built-in Brain Tools`
   - **Phase 4 (Powerful UI):** `[ ] 4.1 Compact Cognitive Summary Widget` -> `[ ] 4.2 BrainInspectorModal (DAG, Ledger, Freshness, Timeline)`
@@ -102,24 +102,24 @@ Electron Main Process (Node 22)
 
 ### Phase 1 — Standalone Embedding, Packaging & Brain Foundation
 
-- [ ] **Step 1.1 — Embed `packages/elixir-brain/` & Configure Build + Packaged WASM**
+- [x] **Step 1.1 — Embed `packages/elixir-brain/` & Configure Build + Packaged WASM**
   - **Goal:** Make `elixir-brain` an internal npm workspace package inside `elixir-forge` with working TypeScript, `electron-vite` main bundling, and packaged WASM resolution.
-  - **Files:** `packages/elixir-brain/**` (copied from `.../GIT CODES/elixir-brain` without `node_modules`/`dist`/`.cache`/`.git`), `package.json`, `electron-builder.yml`, `electron.vite.config.ts`, `tsconfig.node.json`, `.github/workflows/build.yml` (verify `npm ci` + `build`).
-  - **Key Details:**
-    - Add `"workspaces": ["packages/elixir-brain"]` and depend on `elixir-brain` in root `package.json`.
-    - Add `extraResources` in `electron-builder.yml` to copy `web-tree-sitter.wasm` and `@vscode/tree-sitter-wasm/wasm/*.wasm` into `resources/wasm/`.
-    - Add helper `resolvePackagedWasmOptions()` in main process (resolving dev `node_modules` vs `app.isPackaged ? process.resourcesPath : ...`).
-    - Run `npm install`, build `packages/elixir-brain`, and verify `electron-vite build` bundles `out/main/index.js` without `import.meta.url` or WASM errors.
-  - **Verify:** `npm --workspace=packages/elixir-brain test && npm run typecheck && npm test && npm run build`.
+  - **Completed Files:** `package.json`, `package-lock.json` (removed nested `packages/elixir-brain/package-lock.json`), `electron-builder.yml`, `electron.vite.config.ts`, `src/core/brain-wasm-paths.ts`, `src/main/wasm-paths.ts`, `tests/brain-wasm-paths.test.ts`.
+  - **Key Details Verified:**
+    - Linked `"workspaces": ["packages/elixir-brain"]` + `"elixir-brain": "^0.1.0"`, added `build:brain` / `test:brain` scripts, and wired `build:brain` ahead of `typecheck`, `test`, and `build` so fresh CI checkouts always compile `packages/elixir-brain/dist/`.
+    - Added `extraResources` in `electron-builder.yml` copying `web-tree-sitter.wasm` + only the 6 supported grammars (`typescript`, `tsx`, `javascript`, `python`, `go`, `rust`) into `resources/wasm/`.
+    - Added `resolveWasmOptionsFromEnv()` (`src/core/brain-wasm-paths.ts`) and `resolvePackagedWasmOptions()` / `createStandaloneElixirBrain()` (`src/main/wasm-paths.ts`).
+    - Added `ssr: { noExternal: ['elixir-brain', 'web-tree-sitter'] }` to `electron.vite.config.ts` `main` config and verified a real Vite 7 SSR CJS bundle (`422.52 kB`, Rollup shimmed `import.meta.url` cleanly via `pathToFileURL(__filename).href`, `ElixirBrain.buildRepoMap()` passed both with explicit WASM overrides and default lookup). Note: `web-tree-sitter.js` emits benign Rollup `eval` warnings during bundling; check symlinked `dependencies` handling during live `electron-builder` packaging.
+  - **Verified:** `npm run typecheck` (0 errors), `npm test` (Forge **80/80 PASS** across 32 suites + Brain **30/30 PASS** across 14 suites = **110/110**), `npm run build` clean (Ubuntu 22.04 / Node `v22.22.0`).
 
-- [ ] **Step 1.2 — Create `BrainManager` Lifecycle + 1-Time Legacy Memory Migration**
+- [x] **Step 1.2 — Create `BrainManager` Lifecycle + 1-Time Legacy Memory Migration**
   - **Goal:** Manage one `ElixirBrain` instance per open workspace in Main and auto-migrate `.elixir-forge/memory/` cleanly.
-  - **Files:** `src/main/brain-manager.ts` (new), `src/core/brain-migration.ts` (new pure helper for unit testing), `src/main/index.ts`, `src/main/ipc/workspace.ts`, `tests/brain-migration.test.ts` (new).
-  - **Key Details:**
-    - `BrainManager.openWorkspace(rootDir)` initializes `ElixirBrain` with `resolvePackagedWasmOptions()`, opens `.elixir-brain/`, runs 1-time idempotent migration if `.elixir-forge/memory/state.json` exists (`goal`/`nextStep` -> `TaskNode`, `checklist` -> `TaskNode`s, `decisions` -> `BiTemporalLedger`, `recentFiles`/`touchedFiles` -> `FileFreshnessIndex`, `events.jsonl` -> `CanonicalEventLog`), and writes `.elixir-brain/.migrated-from-forge-v1`.
-    - Forward `ElixirBrain` events (`BrainEventMap`) to `mainWindow.webContents.send(IPC_CHANNELS.BRAIN_EVENT, ...)`.
-    - Cleanly close on workspace switch (`onWorkspaceChanged`) and `app.on('before-quit')`.
-  - **Verify:** `npm run typecheck && npm test && npm run build`.
+  - **Completed Files:** `src/core/brain-migration.ts`, `src/main/brain-manager.ts`, `src/main/index.ts`, `src/main/ipc/workspace.ts`, `src/shared/ipc.ts` (`BRAIN_EVENT`, `BrainEventEnvelopeDto`), `src/core/workspace-jail.ts` (ignore `.elixir-brain`), `.gitignore`, `electron.vite.config.ts` (`build.externalizeDeps.exclude`), `tests/brain-migration.test.ts`.
+  - **Key Details Verified:**
+    - `migrateLegacyMemoryToBrain()` performs an idempotent, jail-checked 1-time migration from `.elixir-forge/memory/{state.json,events.jsonl}` into `.elixir-brain/` (goal/nextStep/checklist -> `TaskDagStore`, activeError & reverse-chronological decisions -> `BiTemporalLedger`, normalized existing files -> `FileFreshnessIndex` w/ `symbolSha256`, corrupt-tolerant events -> `CanonicalEventLog`), writes `.migrated-from-forge-v1`, leaves legacy files untouched, and skips non-empty `.elixir-brain/` stores.
+    - `BrainManager` serializes workspace open/close calls, forwards all `BrainEventMap` events via `IPC_CHANNELS.BRAIN_EVENT`, opens on folder selection (`workspace.ts` now awaits `onWorkspaceChanged(newRootReal)`), and disposes cleanly on `before-quit`.
+    - **Critical bundler fix caught & verified:** Added `main.build.externalizeDeps.exclude: ['elixir-brain', 'web-tree-sitter']` in `electron.vite.config.ts` (because `electron-vite 6` auto-externalizes `dependencies` regardless of `ssr.noExternal`). Confirmed `out/main/index.js` (`803.23 kB`, 63 modules) bundles `ElixirBrain` and `WasmAstLoader` inline with **only** `electron` and Node built-in `require()` calls.
+  - **Verified:** `npm run typecheck` (0 errors), `npm test` (Forge **83/83 PASS** across 33 suites + Brain **30/30 PASS** across 14 suites = **113/113**), `npm run build` clean (Ubuntu 22.04 / Node `v22.22.0`).
 
 - [ ] **Step 1.3 — Wire `brain:*` IPC Contract & Brain-Backed `MemoryStore` Bridge**
   - **Goal:** Establish `.elixir-brain/` as the single source of truth across IPC and existing `MemoryStore` consumers.

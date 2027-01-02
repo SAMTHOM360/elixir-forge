@@ -18,6 +18,7 @@ const IGNORED_DIRS = new Set([
   '.vite',
   '.cache',
   '.elixir-forge',
+  '.elixir-brain',
   '__pycache__',
   '.venv',
   'venv'
